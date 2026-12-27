@@ -2,22 +2,31 @@
 
 Parametric CAD (FreeCAD-style): Swift for iPhone and iPad. Part of [pocketcad](https://github.com/verdantbloom/pocketcad).
 
-Status: an editor for every feature of format version 1: box, cylinder, sphere, extrude, move and turn, union, subtract
-and intersect. There is no sketching yet, and no fillets.
+Status: an editor for box, cylinder, sphere, extrude, move and turn, union, subtract and intersect, and for sketches with
+constraints that are padded or cut out as a pocket (format version 2). There is no revolve yet, no sketch on a face, no
+trimming and no fillets.
 
 - Add, change, rename, reorder and delete features. The solid is built again with every digit you type. Outlines are
   edited as a list of points. The format has no way to suppress a feature; *Show as result* shows the part up to an
   earlier one instead.
 - A change that would break the document is refused, and the reason stands at the number or feature it is about. When a
   solid cannot be built, the last one that worked stays on screen in grey.
-- Undo and redo. Save and *Save as* keep fields the app does not know. The app keeps unsaved work when it is ended, and
-  asks before throwing it away.
+- Sketches on XY, XZ or YZ, moved along the normal if wanted: line chain, rectangle, circle, arc, point and construction
+  curves. A magnifying glass shows what is under the finger, points go to the grid and to other points, and coordinates
+  can be typed. Every constraint of the format can be added to what is chosen. Curves can be dragged while the
+  constraints hold.
+- The panel says how many degrees of freedom are left, which constraints repeat others, and which ones cannot hold
+  together. Changing a sketch later builds the solid again. A pocket is a pad and a subtraction made in one step.
+- The solver is our own (Levenberg-Marquardt with exact derivatives). A sketch with a constraint that the app does not
+  know can be looked at and padded, but not changed until that constraint is deleted.
+- Undo and redo, also in the middle of a sketch. Save and *Save as* keep fields the app does not know. The app keeps
+  unsaved work when it is ended, with the open sketch, and asks before throwing it away.
 - On an iPhone the numbers are below the 3D view, on an iPad and on an iPhone held sideways beside it.
 
 - [SPEC.md](SPEC.md): what gets built, milestone by milestone
 - [RESEARCH.md](RESEARCH.md): sources, and what was not verified
 - [Shared file format](https://github.com/verdantbloom/pocketcad/blob/main/SPEC.md), which overrides this repo's SPEC.md where they differ
-- [Shared test fixtures](https://github.com/verdantbloom/pocketcad/tree/main/fixtures/cad)
+- [Shared test fixtures](https://github.com/verdantbloom/pocketcad/tree/main/fixtures)
 - SHARED.md: this track's original format proposal, superseded
 
 ## Build and test
@@ -32,8 +41,9 @@ swift run pocketcad eval App/Samples/2-bearing-plate.pcad
 swift run pocketcad export App/Samples/2-bearing-plate.pcad --stl plate.stl
 ```
 
-The shared fixtures are read from `../fixtures/cad`, which is where they are when this repo is checked out inside
-[pocketcad](https://github.com/verdantbloom/pocketcad). Anywhere else, set `POCKETCAD_FIXTURES` to that folder.
+The shared fixtures are read from `../fixtures/cad`, `../fixtures/cad-v2` and `../fixtures/cad-v2-solve`, which is where
+they are when this repo is checked out inside [pocketcad](https://github.com/verdantbloom/pocketcad). Anywhere else, set
+`POCKETCAD_FIXTURES` to the `cad` folder; the others are looked for beside it.
 
 The app needs a Mac with Xcode 26 or newer. Open `App/PocketCAD.xcodeproj` and run the `PocketCAD` scheme. For a real
 device, pick your own team under Signing. CI builds the app without signing, runs it on a simulated iPhone, and keeps
@@ -62,8 +72,8 @@ Tests must never reach the real service. Debug builds send to this machine inste
 
 ## Layout
 
-- `Sources/PocketCADCore`: documents, checks, editing with undo, tessellation, evaluation, STL, camera. Pure Swift, no
-  Apple frameworks
+- `Sources/PocketCADCore`: documents, checks, sketches with their solver and tools, editing with undo, tessellation,
+  evaluation, STL, camera. Pure Swift, no Apple frameworks
 - `Sources/PocketCADKernel`: booleans, through Manifold's C API
 - `Sources/Feedback`: what the feedback form sends, and the queue of what still has to go. Knows nothing about CAD
 - `Sources/PocketCADConformance`, `Sources/pocketcad`: fixture runner and command line tool

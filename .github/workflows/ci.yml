@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, m0, feedback, editing]
+    branches: [main, m0, feedback, editing, sketching]
   pull_request:
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
   app:
     name: Core and app on macOS
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: app
@@ -97,6 +97,13 @@ jobs:
           xcrun simctl terminate "$SIMULATOR" bar.verdantbloom.cad
       - name: App and touch tests
         run: |
+          # The magnifying glass is only there while a finger is down, so somebody has to look at a recording.
+          while sleep 2; do
+            xcrun simctl io "$SIMULATOR" screenshot --type=jpeg "$RUNNER_TEMP/moment.jpg" >/dev/null 2>&1 || continue
+            mkdir -p "$RUNNER_TEMP/screenshots/moments"
+            mv "$RUNNER_TEMP/moment.jpg" "$RUNNER_TEMP/screenshots/moments/$(date +%s).jpg"
+          done &
+          trap "kill $!" EXIT
           # A file in the app's own folder makes that folder visible in the files window.
           data=$(xcrun simctl get_app_container "$SIMULATOR" bar.verdantbloom.cad data)
           mkdir -p "$data/Documents"
@@ -142,6 +149,8 @@ jobs:
         run: >
           xcodebuild test-without-building -project App/PocketCAD.xcodeproj -scheme PocketCAD
           -destination "id=$IPAD" -derivedDataPath "$RUNNER_TEMP/build"
+          -only-testing:PocketCADUITests/SketchingUITests/testAPlateIsDrawnPaddedChangedAndPocketed
+          -only-testing:PocketCADUITests/SketchingUITests/testSketchingSideways
           -only-testing:PocketCADUITests/FeedbackUITests/testSendsAPictureThatShowsTheSolid
           -only-testing:PocketCADUITests/FeedbackUITests/testNamesInTheListAndInItsErrorsStayHere
           -only-testing:PocketCADUITests/EditingUITests/testAPlateWithAHoleIsSavedAndOpenedAgain

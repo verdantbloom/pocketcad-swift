@@ -184,6 +184,37 @@ final class FeedbackUITests: XCTestCase {
         }
     }
 
+    /// The same while a sketch is open.
+    func testNamesInASketchStayHere() throws {
+        let server = try StandInServer()
+        defer { server.stop() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Secretsketch.pcad")
+        let sketch = #"{"id":"secret-s","type":"sketch","plane":"XY","entities":[{"id":"secret-a","type":"point","x":0,"y":0},"#
+            + #"{"id":"secret-b","type":"point","x":30,"y":0},{"id":"secret-l","type":"line","a":"secret-a","b":"secret-b"}],"#
+            + #""constraints":[{"id":"secret-k","type":"horizontal","refs":["secret-l"]},"#
+            + #"{"id":"secret-m","type":"horizontal","refs":["secret-a","secret-b"]}]}"#
+        let text = #"{"format":"pocketcad","version":2,"requires":["sketch"],"name":"Secret name","features":"#
+            + #"[{"id":"secret-box","type":"box","x":20,"y":20,"z":20},\#(sketch)],"root":"secret-box"}"#
+        try Data(text.utf8).write(to: file)
+        launch(port: server.port, "-open", file.path)
+        XCTAssertTrue(element("feature-secret-s").waitForExistence(timeout: 60))
+        element("feature-secret-s").tap()
+        XCTAssertTrue(element("edit-sketch").waitForExistence(timeout: 60))
+        element("edit-sketch").tap()
+        XCTAssertTrue(element("redundant").waitForExistence(timeout: 60))
+        openForm()
+        type("In a sketch")
+        element("feedback-send").tap()
+        XCTAssertTrue(app.staticTexts["Thank you! Sent."].waitForExistence(timeout: 30))
+        let request = try XCTUnwrap(server.request(withText: "In a sketch"))
+        XCTAssertFalse(String(decoding: request.body, as: UTF8.self).lowercased().contains("secret"))
+        let image = try XCTUnwrap(request.json["image"] as? String)
+        let jpeg = try XCTUnwrap(Data(base64Encoded: String(image.split(separator: ",")[1])))
+        // For somebody to read: it must show the sketch, and no name.
+        keep(XCTAttachment(data: jpeg, uniformTypeIdentifier: "public.jpeg"), "42-feedback-sketch-picture")
+        app.buttons["OK"].tap()
+    }
+
     func testAPictureOfAnErrorHidesTheFileName() throws {
         let server = try StandInServer()
         defer { server.stop() }
