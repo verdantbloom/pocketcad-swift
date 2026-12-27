@@ -12,7 +12,7 @@ private let app = FeedbackApp(id: "test-app", origin: "https://feedback.invalid"
 
 private func jpeg(_ size: Int) -> Data { Data([0xFF, 0xD8, 0xFF]) + Data(count: size - 3) }
 
-private func report(_ text: String = "It works", kind: FeedbackReport.Kind? = .bug, picture: Data? = nil)
+private func makeReport(_ text: String = "It works", kind: FeedbackReport.Kind? = .bug, picture: Data? = nil)
     -> FeedbackReport?
 {
     FeedbackReport(
@@ -50,7 +50,7 @@ private func sender(_ service: Service, _ folder: URL) -> FeedbackSender {
 
 @Suite struct ReportTests {
     @Test func theRequestIsWhatTheServiceWants() throws {
-        let report = try #require(report("  Zoé 🙂\nline two  ", picture: jpeg(9)))
+        let report = try #require(makeReport("  Zoé 🙂\nline two  ", picture: jpeg(9)))
         let request = try FeedbackSender.request(for: report, to: app)
         #expect(request.url?.absoluteString == "https://feedback.invalid/api/feedback")
         #expect(request.httpMethod == "POST")
@@ -72,32 +72,32 @@ private func sender(_ service: Service, _ folder: URL) -> FeedbackSender {
     }
 
     @Test func idsAreSixteenHexDigitsAndDiffer() {
-        let ids = (0..<500).compactMap { _ in report()?.id }
+        let ids = (0..<500).compactMap { _ in makeReport()?.id }
         #expect(Set(ids).count == 500)
         #expect(ids.allSatisfy { $0.utf8.count == 16 && $0.allSatisfy { "0123456789abcdef".contains($0) } })
     }
 
     @Test func withoutAPictureThereIsNoImage() throws {
-        let body = try #require(try report()?.body())
+        let body = try #require(try makeReport()?.body())
         #expect(!String(decoding: body, as: UTF8.self).contains("image"))
     }
 
     @Test func onlyJPEGsThatFitAreTaken() {
-        #expect(report(picture: Data("png".utf8))?.image == nil)
-        #expect(report(picture: jpeg(FeedbackReport.maxPicture + 1))?.image == nil)
-        #expect(report(picture: jpeg(FeedbackReport.maxPicture))?.image != nil)
+        #expect(makeReport(picture: Data("png".utf8))?.image == nil)
+        #expect(makeReport(picture: jpeg(FeedbackReport.maxPicture + 1))?.image == nil)
+        #expect(makeReport(picture: jpeg(FeedbackReport.maxPicture))?.image != nil)
     }
 
     @Test func theLargestReportFitsTheService() throws {
         let text = String(repeating: "\u{1}", count: 5000)
-        let body = try #require(try report(text, picture: jpeg(FeedbackReport.maxPicture))?.body())
+        let body = try #require(try makeReport(text, picture: jpeg(FeedbackReport.maxPicture))?.body())
         #expect(body.count < 2 << 20)
     }
 
     @Test func needsWordsOrAKind() {
-        #expect(report(" \n ", kind: nil) == nil)
-        #expect(report(" \n ", kind: .love)?.text == "")
-        #expect(report("Hi", kind: nil)?.chip == "")
+        #expect(makeReport(" \n ", kind: nil) == nil)
+        #expect(makeReport(" \n ", kind: .love)?.text == "")
+        #expect(makeReport("Hi", kind: nil)?.chip == "")
     }
 
     @Test func longTextIsCutBetweenCharacters() {
@@ -151,7 +151,7 @@ private struct Case: Sendable {
     ])
     private func answers(_ expected: Case) async throws {
         try await withFolder { folder in
-            let outcome = await sender(Service(expected.status), folder).send(try #require(report()))
+            let outcome = await sender(Service(expected.status), folder).send(try #require(makeReport()))
             #expect(outcome == expected.outcome)
             #expect(FeedbackQueue(folder: folder).files().count == expected.left)
         }
@@ -160,8 +160,8 @@ private struct Case: Sendable {
     @Test func waitingReportsGoLaterWithTheSameID() async throws {
         try await withFolder { folder in
             let service = Service(nil)
-            let first = try #require(report("one", picture: jpeg(100)))
-            let second = try #require(report("two"))
+            let first = try #require(makeReport("one", picture: jpeg(100)))
+            let second = try #require(makeReport("two"))
             #expect(await sender(service, folder).send(first) == .saved)
             try await Task.sleep(for: .milliseconds(5))
             #expect(await sender(service, folder).send(second) == .saved)
@@ -183,9 +183,9 @@ private struct Case: Sendable {
     @Test func refusedAndDamagedReportsDoNotBlockTheRest() async throws {
         try await withFolder { folder in
             let queue = FeedbackQueue(folder: folder)
-            _ = try queue.add(try #require(report()), at: Date(timeIntervalSince1970: 1))
+            _ = try queue.add(try #require(makeReport()), at: Date(timeIntervalSince1970: 1))
             try Data("{".utf8).write(to: folder.appendingPathComponent("000-broken.json"))
-            _ = try queue.add(try #require(report()), at: Date(timeIntervalSince1970: 2))
+            _ = try queue.add(try #require(makeReport()), at: Date(timeIntervalSince1970: 2))
             let service = Service(400)
             await sender(service, folder).sendWaiting()
             #expect(await service.reports.count == 2)
@@ -203,7 +203,7 @@ private struct Case: Sendable {
                 for await _ in released { break }
                 return try await service.post(request)
             }
-            let report = try #require(report())
+            let report = try #require(makeReport())
             async let outcome = sender.send(report)
             for await _ in arrived { break }
             await sender.sendWaiting()
@@ -219,7 +219,7 @@ private struct Case: Sendable {
             let parent = folder.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
             try Data().write(to: folder)
-            let message = try #require(report())
+            let message = try #require(makeReport())
             #expect(await sender(Service(nil), folder).send(message) == .lost)
             #expect(await sender(Service(200), folder).send(message) == .sent)
         }
@@ -229,7 +229,7 @@ private struct Case: Sendable {
         try await withFolder { folder in
             let closed = FeedbackApp(
                 id: app.id, origin: app.origin, endpoint: URL(string: "http://127.0.0.1:1/api/feedback"))
-            let message = try #require(report())
+            let message = try #require(makeReport())
             #expect(await FeedbackSender(app: closed, folder: folder).send(message) == .saved)
         }
     }
@@ -240,10 +240,10 @@ private struct Case: Sendable {
     /// http://127.0.0.1:<port>/api/feedback. It must know the app "test-app" with origin https://feedback.invalid.
     @Test(.enabled(if: local?.host == "127.0.0.1")) func aLocalServiceTakesIt() async throws {
         try await withFolder { folder in
-            let app = FeedbackApp(id: app.id, origin: app.origin, endpoint: SenderTests.local)
-            let sender = FeedbackSender(app: app, folder: folder)
+            let local = FeedbackApp(id: app.id, origin: app.origin, endpoint: SenderTests.local)
+            let sender = FeedbackSender(app: local, folder: folder)
             for picture in [jpeg(FeedbackReport.maxPicture), nil] {
-                let report = try #require(report("local “test” 🙂", kind: .slow, picture: picture))
+                let report = try #require(makeReport("local “test” 🙂", kind: FeedbackReport.Kind.slow, picture: picture))
                 #expect(await sender.send(report) == .sent)
                 #expect(await sender.send(report) == .sent)
             }
@@ -256,11 +256,11 @@ private struct Case: Sendable {
         try await withFolder { folder in
             let queue = FeedbackQueue(folder: folder)
             for i in 1...15 {
-                _ = try queue.add(try #require(report("\(i)")), at: Date(timeIntervalSince1970: Double(i)))
+                _ = try queue.add(try #require(makeReport("\(i)")), at: Date(timeIntervalSince1970: Double(i)))
             }
             #expect(queue.files().compactMap { queue.read($0)?.text } == (6...15).map(String.init))
             // The newest is kept even when the clock was turned back.
-            _ = try queue.add(try #require(report("late")), at: Date(timeIntervalSince1970: 0))
+            _ = try queue.add(try #require(makeReport("late")), at: Date(timeIntervalSince1970: 0))
             #expect(queue.files().compactMap { queue.read($0)?.text } == ["late"] + (7...15).map(String.init))
         }
     }
@@ -270,7 +270,7 @@ private struct Case: Sendable {
             let queue = FeedbackQueue(folder: folder)
             let picture = jpeg(FeedbackReport.maxPicture)
             for i in 1...6 {
-                let report = try #require(report("\(i)", picture: picture))
+                let report = try #require(makeReport("\(i)", picture: picture))
                 _ = try queue.add(report, at: Date(timeIntervalSince1970: Double(i)))
             }
             let reports = queue.files().compactMap(queue.read)
@@ -284,7 +284,7 @@ private struct Case: Sendable {
     #if canImport(Darwin)
         @Test func isNotBackedUp() async throws {
             try await withFolder { folder in
-                _ = try FeedbackQueue(folder: folder).add(try #require(report()))
+                _ = try FeedbackQueue(folder: folder).add(try #require(makeReport()))
                 let values = try URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.isExcludedFromBackupKey])
                 #expect(values.isExcludedFromBackup == true)
             }
