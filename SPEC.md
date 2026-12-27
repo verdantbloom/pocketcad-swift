@@ -6,7 +6,11 @@
 
 Track: FreeCAD-style parametric CAD for iPhone and iPad, written in Swift. One of eight pocketcad tracks.
 Companion files: `RESEARCH.md` (findings and sources, with verification status) and `SHARED.md` (requests
-to the shared document format). Status: M0 is built, with a first viewer app; README.md
+to the shared document format).
+
+Status: M0 is built, and an app that edits every v1 feature, with undo/redo, add/delete/reorder and errors per
+feature from M2. Undo keeps whole documents, which share unchanged features, instead of inverse commands. Not built
+from M1 and M2: picking in the 3D view, document v2 and the cache for unchanged features. README.md
 says how to run them. The text below is the original plan.
 
 Statements about third-party software carry the status given in RESEARCH.md. Anything marked UNVERIFIED

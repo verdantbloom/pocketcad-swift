@@ -2,7 +2,17 @@
 
 Parametric CAD (FreeCAD-style): Swift for iPhone and iPad. Part of [pocketcad](https://github.com/verdantbloom/pocketcad).
 
-Status: first version. It opens a `.pcad` file or a sample, shows the solid, and exports STL. Editing comes next.
+Status: an editor for every feature of format version 1: box, cylinder, sphere, extrude, move and turn, union, subtract
+and intersect. There is no sketching yet, and no fillets.
+
+- Add, change, rename, reorder and delete features. The solid is built again with every digit you type. Outlines are
+  edited as a list of points. The format has no way to suppress a feature; *Show as result* shows the part up to an
+  earlier one instead.
+- A change that would break the document is refused, and the reason stands at the number or feature it is about. When a
+  solid cannot be built, the last one that worked stays on screen in grey.
+- Undo and redo. Save and *Save as* keep fields the app does not know. The app keeps unsaved work when it is ended, and
+  asks before throwing it away.
+- On an iPhone the numbers are below the 3D view, on an iPad and on an iPhone held sideways beside it.
 
 - [SPEC.md](SPEC.md): what gets built, milestone by milestone
 - [RESEARCH.md](RESEARCH.md): sources, and what was not verified
@@ -31,7 +41,7 @@ the screenshots as an artifact of the run.
 
 ## Feedback and the network
 
-The app uses the network for one thing: *Open > Send feedback*. What you write there becomes a **public** issue in this
+The app uses the network for one thing: *File > Send feedback*. What you write there becomes a **public** issue in this
 repository, through the service at `cad.verdantbloom.bar`. Nothing is sent before you tap Send.
 
 - Sent: your words, the kind you picked, the versions of the app and the system, the device model, the window size, the
@@ -52,7 +62,8 @@ Tests must never reach the real service. Debug builds send to this machine inste
 
 ## Layout
 
-- `Sources/PocketCADCore`: documents, checks, tessellation, evaluation, STL, camera. Pure Swift, no Apple frameworks
+- `Sources/PocketCADCore`: documents, checks, editing with undo, tessellation, evaluation, STL, camera. Pure Swift, no
+  Apple frameworks
 - `Sources/PocketCADKernel`: booleans, through Manifold's C API
 - `Sources/Feedback`: what the feedback form sends, and the queue of what still has to go. Knows nothing about CAD
 - `Sources/PocketCADConformance`, `Sources/pocketcad`: fixture runner and command line tool
