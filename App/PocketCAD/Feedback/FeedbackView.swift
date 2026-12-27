@@ -47,7 +47,7 @@ struct FeedbackView: View {
                 }
             }
             Section {
-                if let picture = draft.picture.flatMap { UIImage(data: $0) } {
+                if let picture = UIImage(data: draft.picture ?? Data()) {
                     Toggle("Include a picture of the screen", isOn: $includesPicture)
                         .accessibilityIdentifier("feedback-picture")
                     if includesPicture {

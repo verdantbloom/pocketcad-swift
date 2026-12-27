@@ -95,12 +95,14 @@ jobs:
           xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/screenshots/launch.png"
           # Fails if the app is no longer running.
           xcrun simctl terminate "$SIMULATOR" bar.verdantbloom.cad
-      - name: App and touch tests
+      - name: App tests
         run: >
           xcodebuild test-without-building -project App/PocketCAD.xcodeproj -scheme PocketCAD
-          -destination "id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/build"
-          -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
+          -destination "id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/build" -only-testing:PocketCADAppTests
+      - name: Touch tests
+        run: scripts/touch-tests.sh "$SIMULATOR" tests PocketCADUITests
       - name: Launch on a simulated iPad
+        if: success() || failure()
         run: |
           xcrun simctl shutdown "$SIMULATOR"
           id=$(xcrun simctl list devices available --json | jq -r \
@@ -114,11 +116,8 @@ jobs:
           xcrun simctl io "$id" screenshot "$RUNNER_TEMP/screenshots/ipad.png"
           xcrun simctl terminate "$id" bar.verdantbloom.cad
       - name: Feedback on the iPad
-        run: >
-          xcodebuild test-without-building -project App/PocketCAD.xcodeproj -scheme PocketCAD
-          -destination "id=$IPAD" -derivedDataPath "$RUNNER_TEMP/build"
-          -only-testing:PocketCADUITests/FeedbackUITests/testSendsAPictureThatShowsTheSolid
-          -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad.xcresult"
+        if: success() || failure()
+        run: scripts/touch-tests.sh "$IPAD" ipad PocketCADUITests/FeedbackUITests/testSendsAPictureThatShowsTheSolid
       - name: Collect the screenshots of the tests
         if: always()
         run: |
