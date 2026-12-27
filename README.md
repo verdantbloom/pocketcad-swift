@@ -12,7 +12,7 @@ Status: first version. It opens a `.pcad` file or a sample, shows the solid, and
 
 ## Build and test
 
-The core needs Swift 6.4 or newer, on Linux or macOS. There is nothing else to install.
+The core needs Swift 6.3 or newer, on Linux or macOS. There is nothing else to install.
 
 ```sh
 swift test --disable-xctest           # all core tests

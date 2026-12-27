@@ -26,7 +26,9 @@ public struct OrbitCamera: Equatable, Sendable {
 
     public mutating func pan(by d: Vec2, viewSize: Vec2) {
         let mm = 2 * halfHeight / viewSize.y
-        target += right * (-d.x * mm) + up * (d.y * mm)
+        let x: Double = -d.x * mm, y: Double = d.y * mm
+        target += right * x
+        target += up * y
     }
 
     /// Zooms and keeps whatever is under `point` where it is.
@@ -34,7 +36,10 @@ public struct OrbitCamera: Equatable, Sendable {
         guard factor > 0, factor.isFinite else { return }
         let next = min(1e7, max(1e-3, halfHeight / factor))
         let change = 2 * (halfHeight - next) / viewSize.y
-        target += right * ((point.x - viewSize.x / 2) * change) + up * ((viewSize.y / 2 - point.y) * change)
+        let x: Double = (point.x - viewSize.x / 2) * change
+        let y: Double = (viewSize.y / 2 - point.y) * change
+        target += right * x
+        target += up * y
         halfHeight = next
     }
 
