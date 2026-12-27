@@ -59,3 +59,20 @@ public struct OrbitCamera: Equatable, Sendable {
         ]
     }
 }
+
+extension OrbitCamera {
+    /// Follows fingers from where they were to where they are: one turns the view, two move and zoom it.
+    public mutating func drag(from old: [Vec2], to new: [Vec2], viewSize: Vec2) {
+        guard old.count == new.count, viewSize.x > 0, viewSize.y > 0 else { return }
+        if new.count == 1 {
+            orbit(by: new[0] - old[0], viewSize: viewSize)
+        } else if new.count == 2 {
+            let middle = (new[0] + new[1]) / 2
+            pan(by: middle - (old[0] + old[1]) / 2, viewSize: viewSize)
+            let before = old[1] - old[0], after = new[1] - new[0]
+            let spans = ((before * before).sum().squareRoot(), (after * after).sum().squareRoot())
+            // Fingers that almost touch give no usable distance.
+            if min(spans.0, spans.1) > 10 { zoom(by: spans.1 / spans.0, at: middle, viewSize: viewSize) }
+        }
+    }
+}

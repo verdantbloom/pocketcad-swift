@@ -14,6 +14,15 @@ public struct Document: Equatable, Sendable {
         self.root = root
         self.extra = extra
     }
+
+    /// The name, made safe to use as the name of an exported file, without an ending.
+    public var fileName: String {
+        let safe = (name ?? "").map { c -> Character in
+            c.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F } || "/\\:".contains(c) ? "-" : c
+        }
+        let trimmed = safe.drop { $0 == " " || $0 == "." }.prefix(80)
+        return trimmed.isEmpty ? "model" : String(trimmed)
+    }
 }
 
 public struct Feature: Equatable, Sendable {

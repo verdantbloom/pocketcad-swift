@@ -107,6 +107,14 @@ private func plain(_ json: JSON) -> JSON {
         #expect(read.name == nil)
         #expect(read.serialized().contains(#""name": [1]"#))
     }
+
+    @Test func fileNamesAreSafe() throws {
+        func name(_ name: String?) -> String { Document(name: name, features: [], root: "a").fileName }
+        #expect(name("Wall bracket") == "Wall bracket")
+        #expect(name("../a/b:c\\d\n") == "-a-b-c-d-")
+        #expect(name(nil) == "model" && name("  ") == "model" && name("..") == "model")
+        #expect(name(String(repeating: "é", count: 500)).count == 80)
+    }
 }
 
 @Suite struct JSONTests {

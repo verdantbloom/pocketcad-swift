@@ -65,6 +65,26 @@ private func project(_ camera: OrbitCamera, _ p: Vec3) -> Vec3 {
         #expect(camera.pitch == -90)
     }
 
+    @Test func twoFingersKeepWhatIsUnderThem() {
+        var camera = OrbitCamera()
+        // Two points in the plane of the screen stay under the fingers that hold them, without a twist.
+        let p = camera.right * 10, q = camera.right * -10 + camera.up * 8
+        func screen(_ v: Vec3) -> Vec2 { Vec2(project(camera, v).x, project(camera, v).y) }
+        let old = [screen(p), screen(q)]
+        let middle = Vec2(300, 700)
+        let new = old.map { middle + ($0 - (old[0] + old[1]) / 2) * 2.5 }
+        camera.drag(from: old, to: new, viewSize: view)
+        for (point, finger) in zip([p, q], new) {
+            #expect(abs(screen(point).x - finger.x) < 0.01 && abs(screen(point).y - finger.y) < 0.01)
+        }
+        // A changed number of fingers does nothing, so the view never jumps.
+        let still = camera
+        camera.drag(from: [old[0]], to: new, viewSize: view)
+        #expect(camera == still)
+        camera.drag(from: [Vec2(0, 0)], to: [Vec2(10, 0)], viewSize: view)
+        #expect(camera.yaw != still.yaw && camera.target == still.target)
+    }
+
     @Test func fitShowsEveryCornerFromAnyDirection() {
         let bounds = Bounds(min: Vec3(10, 20, 30), max: Vec3(110, 40, 35))
         for size in [view, Vec2(2000, 1000)] {
