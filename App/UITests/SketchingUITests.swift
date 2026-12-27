@@ -78,16 +78,17 @@ final class SketchingUITests: XCTestCase {
         sleep(1)
     }
 
-    /// A plate of 50 by 40 with a round hole, with every size given.
+    /// A plate of 50 by 40 with a round hole, with every size given. It goes down from the origin, because the button
+    /// "Show all" covers the corner at the top.
     private func drawPlate() {
         newSketch()
         tap("tool-rectangle")
         place(0, 0).tap()
-        place(40, 40).tap()
+        place(40, -40).tap()
         waitFor("freedom", toSay: "2 degrees of freedom left")
         tap("tool-circle")
-        place(20, 20).tap()
-        place(30, 20).tap()
+        place(20, -20).tap()
+        place(30, -20).tap()
         waitFor("freedom", toSay: "5 degrees of freedom left")
         keepScreenshot("50-drawn")
 
@@ -100,18 +101,18 @@ final class SketchingUITests: XCTestCase {
         enter("50", into: "sketch-Value")
         waitFor("chosen", toSay: "Distance 50 mm")
         tap("choose-nothing")
-        place(0, 20).tap()
+        place(0, -20).tap()
         tap("constrain-distance")
         waitFor("freedom", toSay: "3 degrees of freedom left")
         tap("choose-nothing")
-        place(20, 30).tap()
+        place(20, -10).tap()
         waitFor("chosen", toSay: "Circle")
         tap("constrain-radius")
         waitFor("freedom", toSay: "2 degrees of freedom left")
         for (type, left) in [("distance_x", "1 degree of freedom left"), ("distance_y", "0 degrees of freedom: fully constrained")] {
             tap("choose-nothing")
             place(0, 0).tap()
-            place(20, 20).tap()
+            place(20, -20).tap()
             tap("constrain-\(type)")
             waitFor("freedom", toSay: left)
         }
@@ -122,7 +123,7 @@ final class SketchingUITests: XCTestCase {
     // MARK: Tests
 
     func testAPlateIsDrawnPaddedChangedAndPocketed() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sketch.pcad")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("drawn-plate.pcad")
         let start = #"{"format":"pocketcad","version":1,"features":[{"id":"box1","type":"box","x":20,"y":20,"z":20}],"root":"box1"}"#
         try Data(start.utf8).write(to: file)
         launch("-open", file.path)
@@ -140,8 +141,9 @@ final class SketchingUITests: XCTestCase {
         select("sketch1")
         tap("edit-sketch")
         let width = app.buttons["Distance 50 mm"]
-        XCTAssertTrue(width.waitForExistence(timeout: 60))
-        for _ in 0..<6 where !width.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(element("sketch").waitForExistence(timeout: 60))
+        // The list only makes the rows that are on screen.
+        for _ in 0..<8 where !(width.exists && width.isHittable) { app.scrollViews.firstMatch.swipeUp() }
         width.tap()
         enter("60", into: "sketch-Value")
         waitFor("chosen", toSay: "Distance 60 mm")
@@ -153,8 +155,8 @@ final class SketchingUITests: XCTestCase {
         newSketch()
         enter("10", into: "number-Offset")
         tap("tool-rectangle")
-        place(40, 10).tap()
-        place(50, 30).tap()
+        place(40, -10).tap()
+        place(50, -30).tap()
         keepScreenshot("56-second-sketch")
         tap("finish")
         waitFor("selected", toSay: "sketch2")
@@ -246,7 +248,7 @@ final class SketchingUITests: XCTestCase {
         waitFor("volume", toSay: "8,000 mm³")
         drawPlate()
         // The opposite side is as long already.
-        place(10, 40).tap()
+        place(10, -40).tap()
         waitFor("chosen", toSay: "Line")
         tap("constrain-distance")
         XCTAssertTrue(element("redundant").waitForExistence(timeout: 60))

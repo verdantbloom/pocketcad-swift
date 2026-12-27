@@ -144,11 +144,11 @@ private struct Hand {
             h.e.newSketch(on: .xy)
             h.e.setTool(.rectangle)
             h.tap(0, 0)
-            h.tap(40, 40)
+            h.tap(40, -40)
             #expect(h.e.mode?.freedom?.count == 2)
             h.e.setTool(.circle)
-            h.tap(20, 20)
-            h.tap(30, 20)
+            h.tap(20, -20)
+            h.tap(30, -20)
             #expect(h.e.mode?.freedom?.count == 5)
             h.e.setTool(.select)
             h.tap(10, 0)
@@ -156,16 +156,16 @@ private struct Hand {
             let width = try #require(h.e.mode?.chosen.first)
             h.e.enter("50", as: .value, of: width)
             h.e.choose(nil)
-            h.tap(0, 20)
+            h.tap(0, -20)
             h.constrain("Distance 40 mm")
             h.e.choose(nil)
-            h.tap(20, 30)
+            h.tap(20, -10)
             h.constrain("Radius 10 mm")
             #expect(h.e.mode?.freedom?.count == 2)
             for words in ["Horizontal distance 20 mm", "Vertical distance 20 mm"] {
                 h.e.choose(nil)
                 h.tap(0, 0)
-                h.tap(20, 20)
+                h.tap(20, -20)
                 h.constrain(words)
             }
             h.e.choose(nil)
@@ -186,8 +186,8 @@ private struct Hand {
         h.e.newSketch(on: .xy)
         h.e.type("10", in: .offset, of: "sketch2", start: 0)
         h.e.setTool(.rectangle)
-        h.tap(40, 10)
-        h.tap(50, 30)
+        h.tap(40, -10)
+        h.tap(50, -30)
         h.e.closeSketch()
         h.e.addPocket(of: "sketch2")
         try h.build()
@@ -195,7 +195,7 @@ private struct Hand {
 
         h = Hand()
         try plate(&h)
-        h.tap(10, 40)
+        h.tap(10, -40)
         h.constrain("Distance 50 mm")
         let extra = try #require(h.e.mode?.chosen.first)
         #expect(h.e.mode?.freedom?.redundant.isEmpty == false)
@@ -332,6 +332,11 @@ private struct Hand {
         h.tap(40, 20)
         h.e.setTool(.select)
         let before = h.e.document
+        // To the nearest place on the grid of 5 mm.
+        h.drag(Vec2(40, 20), Vec2(31, 27))
+        #expect(h.e.sketch?.entities.contains { distance(h.e.sketch?.position($0.id) ?? .zero, Vec2(30, 25)) < 1e-5 } == true)
+        h.e.undo()
+        h.canvas.usesGrid = false
         h.drag(Vec2(40, 20), Vec2(31, 27))
         let corners = h.e.sketch?.entities.compactMap { $0.kind == .point ? h.e.sketch?.position($0.id) : nil } ?? []
         for corner in [Vec2(0, 0), Vec2(31, 0), Vec2(31, 27), Vec2(0, 27)] {

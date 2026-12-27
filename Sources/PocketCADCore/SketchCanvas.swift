@@ -160,7 +160,13 @@ public struct SketchCanvas: Equatable, Sendable {
 
     private mutating func drag(from start: Vec2, to s: Vec2, _ editor: inout Editor) {
         focus = s
-        editor.drag(from: camera.sketch(start), to: camera.sketch(s))
+        let from = camera.sketch(start)
+        var to = camera.sketch(s)
+        // A point goes to the grid, wherever on it the finger took hold.
+        if usesGrid, let drag = editor.mode?.drag, let p = drag.before.position(drag.id) {
+            to = from + (onGrid(p + (to - from)) - p)
+        }
+        editor.drag(from: from, to: to)
     }
 
     /// The last finger goes up.
@@ -215,12 +221,7 @@ public struct SketchCanvas: Equatable, Sendable {
         }
         if let nearest { return Placement(at: nearest.at, point: nearest.id) }
         var p = camera.sketch(s)
-        if usesGrid {
-            let step = camera.gridStep
-            // Dividing by a whole number keeps 0.1 what it should be.
-            func round(_ v: Double) -> Double { step >= 1 ? (v / step).rounded() * step : (v / step).rounded() / (1 / step).rounded() }
-            p = Vec2(round(p.x), round(p.y))
-        }
+        if usesGrid { p = onGrid(p) }
         if mode.tool == .line, let last = mode.pending.first.flatMap(sketch.position) {
             if abs(p.y - last.y) * camera.scale < 8 { p.y = last.y } else if abs(p.x - last.x) * camera.scale < 8 { p.x = last.x }
         }
@@ -231,6 +232,15 @@ public struct SketchCanvas: Equatable, Sendable {
         }
         if let same { return Placement(at: sketch.position(same.id)!, point: same.id) }
         return Placement(at: p)
+    }
+
+    private func onGrid(_ p: Vec2) -> Vec2 {
+        let step = camera.gridStep
+        func round(_ v: Double) -> Double {
+            // Dividing by a whole number keeps 0.1 what it should be.
+            step >= 1 ? (v / step).rounded() * step : (v / step).rounded() / (1 / step).rounded()
+        }
+        return Vec2(round(p.x), round(p.y))
     }
 
     // MARK: Drawing
