@@ -21,15 +21,15 @@ enum AppFeedback {
     }
 }
 
-extension ModelStore {
-    /// Counts and the error on screen, but nothing from the document itself.
+extension EditorStore {
+    /// Counts and the errors on screen, but nothing from the document itself.
     var feedbackState: [String: FeedbackReport.Fact] {
-        var state: [String: FeedbackReport.Fact] = [:]
-        if let model {
-            state["features"] = .count(model.featureCount)
-            state["triangles"] = .count(model.solid.mesh.triangles.count)
-        }
-        if let error { state["error"] = .text(FeedbackReport.withoutNames(error)) }
+        var state: [String: FeedbackReport.Fact] = ["features": .count(editor.document.features.count)]
+        if let solid = editor.solid { state["triangles"] = .count(solid.mesh.triangles.count) }
+        let errors = [message.flatMap { $0.isError ? $0.text : nil }, editor.refused?.message, editor.buildError?.message]
+        // One by one, so that the quotes of one cannot be taken for those of another.
+        let texts = errors.compactMap { $0 }.map(FeedbackReport.withoutNames)
+        if !texts.isEmpty { state["error"] = .text(texts.joined(separator: "\n")) }
         return state
     }
 }

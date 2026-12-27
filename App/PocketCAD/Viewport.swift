@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The 3D view. One finger orbits, two fingers pan and zoom, a double tap fits the part.
 struct Viewport: UIViewRepresentable {
-    let model: ModelStore.Model?
-    /// Drawn in grey, because the latest file could not be shown.
+    let shown: EditorStore.Shown?
+    /// Drawn in grey, because the document describes something else that could not be built.
     let isStale: Bool
     /// A change asks for the whole part to be shown.
     let fitRequests: Int
@@ -13,17 +13,17 @@ struct Viewport: UIViewRepresentable {
     func makeUIView(context: Context) -> ViewportView { ViewportView() }
 
     func updateUIView(_ view: ViewportView, context: Context) {
-        view.show(model, isStale: isStale, fitRequests: fitRequests)
+        view.show(shown, isStale: isStale, fitRequests: fitRequests)
     }
 }
 
 final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
     private var renderer: Renderer?
-    private var model: ModelStore.Model?
+    private var shown: EditorStore.Shown?
     private var isStale = false
     private var fitRequests = 0
     private var camera = OrbitCamera()
-    /// While nobody has moved the view, turning the device fits the part again.
+    /// While nobody has moved the view, the part is fitted again when it or the view changes its size.
     private var isFitted = true
     private var fingers: [UITouch] = []
 
@@ -61,16 +61,16 @@ final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("not used") }
 
-    func show(_ model: ModelStore.Model?, isStale: Bool, fitRequests: Int) {
+    func show(_ shown: EditorStore.Shown?, isStale: Bool, fitRequests: Int) {
         self.isStale = isStale
-        if model?.id != self.model?.id {
-            self.model = model
+        if shown?.id != self.shown?.id {
+            self.shown = shown
             do {
-                try renderer?.load(model?.buffers)
+                try renderer?.load(shown?.buffers)
             } catch {
                 show(message: (error as? Renderer.Failure)?.message ?? error.localizedDescription)
             }
-            fit()
+            if isFitted { fit() }
         }
         if fitRequests != self.fitRequests {
             self.fitRequests = fitRequests
@@ -96,8 +96,8 @@ final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
 
     @objc private func fit() {
         isFitted = true
-        guard let model, bounds.width > 0, bounds.height > 0 else { return }
-        camera.fit(model.solid.bounds, viewSize: viewSize)
+        guard let shown, bounds.width > 0, bounds.height > 0 else { return }
+        camera.fit(shown.bounds, viewSize: viewSize)
         setNeedsDisplay()
     }
 
