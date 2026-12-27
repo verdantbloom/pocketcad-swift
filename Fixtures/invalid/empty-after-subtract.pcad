@@ -1,0 +1,45 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "invalid/empty-after-subtract",
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "x": 10,
+   "y": 10,
+   "z": 10
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "x": 20,
+   "y": 20,
+   "z": 20
+  },
+  {
+   "id": "m",
+   "type": "transform",
+   "input": "b",
+   "translate": [
+    0,
+    0,
+    -5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "s",
+   "type": "subtract",
+   "inputs": [
+    "a",
+    "m"
+   ]
+  }
+ ],
+ "root": "s"
+}

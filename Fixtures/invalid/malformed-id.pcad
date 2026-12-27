@@ -1,0 +1,15 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "invalid/malformed-id",
+ "features": [
+  {
+   "id": "no spaces",
+   "type": "box",
+   "x": 1,
+   "y": 1,
+   "z": 1
+  }
+ ],
+ "root": "no spaces"
+}

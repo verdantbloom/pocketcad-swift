@@ -1,0 +1,45 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "subtract-cavity",
+ "features": [
+  {
+   "id": "o",
+   "type": "box",
+   "x": 20,
+   "y": 20,
+   "z": 20
+  },
+  {
+   "id": "i",
+   "type": "box",
+   "x": 10,
+   "y": 10,
+   "z": 10
+  },
+  {
+   "id": "m",
+   "type": "transform",
+   "input": "i",
+   "translate": [
+    0,
+    0,
+    5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "s",
+   "type": "subtract",
+   "inputs": [
+    "o",
+    "m"
+   ]
+  }
+ ],
+ "root": "s"
+}

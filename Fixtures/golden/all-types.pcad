@@ -1,0 +1,72 @@
+{
+  "format": "pocketcad",
+  "version": 1,
+  "name": "All types",
+  "features": [
+    {
+      "id": "plate",
+      "type": "box",
+      "x": 40,
+      "y": 20,
+      "z": 5,
+      "colour": "red"
+    },
+    {
+      "id": "rod",
+      "type": "cylinder",
+      "r": 2.5,
+      "h": 0.1,
+      "segments": 16
+    },
+    {
+      "id": "ball",
+      "type": "sphere",
+      "r": 1e-07,
+      "segments": 8
+    },
+    {
+      "id": "tri",
+      "type": "extrude",
+      "points": [
+        [0, 0],
+        [1, 0.30000000000000004],
+        [0, 1]
+      ],
+      "h": 1e+21
+    },
+    {
+      "id": "m",
+      "type": "transform",
+      "input": "rod",
+      "translate": [1, -0, 3],
+      "rotate": [0, -90, 45]
+    },
+    {
+      "id": "u",
+      "type": "union",
+      "inputs": ["plate", "m"],
+      "label": null
+    },
+    {
+      "id": "i",
+      "type": "intersect",
+      "inputs": ["u"]
+    },
+    {
+      "id": "part",
+      "type": "subtract",
+      "inputs": ["i", "ball", "tri"]
+    }
+  ],
+  "root": "part",
+  "future": {
+    "deep": [
+      1,
+      {
+        "a": []
+      }
+    ],
+    "big": 12345678901234567890,
+    "text": "é\n\""
+  }
+}

@@ -1,0 +1,121 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "subtract-nested",
+ "features": [
+  {
+   "id": "plate",
+   "type": "box",
+   "x": 80,
+   "y": 40,
+   "z": 10
+  },
+  {
+   "id": "c",
+   "type": "cylinder",
+   "r": 5,
+   "h": 20,
+   "segments": 24
+  },
+  {
+   "id": "hole",
+   "type": "transform",
+   "input": "c",
+   "translate": [
+    -25,
+    0,
+    -5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "q",
+   "type": "box",
+   "x": 8,
+   "y": 12,
+   "z": 20
+  },
+  {
+   "id": "slot",
+   "type": "transform",
+   "input": "q",
+   "translate": [
+    0,
+    0,
+    -5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "outer",
+   "type": "cylinder",
+   "r": 8,
+   "h": 20,
+   "segments": 32
+  },
+  {
+   "id": "inner",
+   "type": "cylinder",
+   "r": 4,
+   "h": 30,
+   "segments": 32
+  },
+  {
+   "id": "core",
+   "type": "transform",
+   "input": "inner",
+   "translate": [
+    0,
+    0,
+    -5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "ring",
+   "type": "subtract",
+   "inputs": [
+    "outer",
+    "core"
+   ]
+  },
+  {
+   "id": "groove",
+   "type": "transform",
+   "input": "ring",
+   "translate": [
+    25,
+    0,
+    -5
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "part",
+   "type": "subtract",
+   "inputs": [
+    "plate",
+    "hole",
+    "slot",
+    "groove"
+   ]
+  }
+ ],
+ "root": "part"
+}

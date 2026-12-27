@@ -1,0 +1,15 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "invalid/number-as-text",
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "x": 1,
+   "y": 1,
+   "z": "1"
+  }
+ ],
+ "root": "a"
+}

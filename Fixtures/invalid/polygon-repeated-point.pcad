@@ -1,0 +1,35 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "invalid/polygon-repeated-point",
+ "features": [
+  {
+   "id": "e",
+   "type": "extrude",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     10
+    ],
+    [
+     0,
+     10
+    ]
+   ],
+   "h": 5
+  }
+ ],
+ "root": "e"
+}

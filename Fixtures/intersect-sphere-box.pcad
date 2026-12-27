@@ -1,0 +1,44 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "intersect-sphere-box",
+ "features": [
+  {
+   "id": "s",
+   "type": "sphere",
+   "r": 10.0,
+   "segments": 32
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "x": 40,
+   "y": 40,
+   "z": 40
+  },
+  {
+   "id": "up",
+   "type": "transform",
+   "input": "b",
+   "translate": [
+    0,
+    0,
+    1.0
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "i",
+   "type": "intersect",
+   "inputs": [
+    "s",
+    "up"
+   ]
+  }
+ ],
+ "root": "i"
+}

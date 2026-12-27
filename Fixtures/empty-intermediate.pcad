@@ -1,0 +1,54 @@
+{
+ "format": "pocketcad",
+ "version": 1,
+ "name": "empty-intermediate",
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "x": 10,
+   "y": 10,
+   "z": 10
+  },
+  {
+   "id": "far",
+   "type": "transform",
+   "input": "a",
+   "translate": [
+    50,
+    0,
+    0
+   ],
+   "rotate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "none",
+   "type": "intersect",
+   "inputs": [
+    "a",
+    "far"
+   ]
+  },
+  {
+   "id": "s",
+   "type": "subtract",
+   "inputs": [
+    "a",
+    "none"
+   ]
+  },
+  {
+   "id": "unused",
+   "type": "intersect",
+   "inputs": [
+    "a",
+    "far"
+   ]
+  }
+ ],
+ "root": "s"
+}

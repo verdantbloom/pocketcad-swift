@@ -1,0 +1,16 @@
+{
+  "volume": 28765.24919160857,
+  "bbox": [
+    [
+      -40,
+      -20,
+      0
+    ],
+    [
+      40,
+      20,
+      10
+    ]
+  ],
+  "derivation": "plate minus prisms of height 10; the groove is a 32-gon ring"
+}
