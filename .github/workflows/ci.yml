@@ -99,6 +99,18 @@ jobs:
           xcodebuild test-without-building -project App/PocketCAD.xcodeproj -scheme PocketCAD
           -destination "id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/build"
           -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
+      - name: Launch on a simulated iPad
+        run: |
+          xcrun simctl shutdown "$SIMULATOR"
+          id=$(xcrun simctl list devices available --json | jq -r \
+            '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.name == "iPad (A16)")][0].udid')
+          test "$id" != null
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/PocketCAD.app"
+          xcrun simctl launch "$id" bar.verdantbloom.cad -sample 3-rounded-cube
+          sleep 20
+          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/screenshots/ipad.png"
+          xcrun simctl terminate "$id" bar.verdantbloom.cad
       - name: Collect the screenshots of the tests
         if: always()
         run: |

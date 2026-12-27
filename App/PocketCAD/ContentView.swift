@@ -71,8 +71,8 @@ private struct ErrorBanner: View {
 
     var body: some View {
         HStack(alignment: .top) {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .accessibilityIdentifier("error")
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+            Text(message).accessibilityIdentifier("error")
             Spacer()
             Button("Dismiss", systemImage: "xmark", action: dismiss)
                 .labelStyle(.iconOnly)
