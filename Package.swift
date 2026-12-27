@@ -35,7 +35,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PocketCADTests",
-            dependencies: ["PocketCADCore", "PocketCADKernel", "PocketCADConformance"]
+            dependencies: ["PocketCADCore", "PocketCADKernel", "PocketCADConformance", "Feedback"]
         ),
         // The feedback form without its screens. Knows nothing about CAD, so that other apps can copy it.
         .target(name: "Feedback"),

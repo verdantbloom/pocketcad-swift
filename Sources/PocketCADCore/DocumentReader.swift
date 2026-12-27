@@ -153,7 +153,7 @@ private struct Fields {
 
     private mutating func segments() -> Int? {
         guard let json = field("segments"), let value = finite(json, "segments") else { return nil }
-        guard let n = Int(exactly: value), (3...1024).contains(n) else {
+        guard let n = Int(exactly: value), Feature.segmentRange.contains(n) else {
             return fail("needs \"segments\" to be a whole number from 3 to 1024, but it is \(shown(json))")
         }
         return n
@@ -213,17 +213,13 @@ private struct Fields {
     }
 }
 
-/// Checks bytes, because Swift treats some non-ASCII letters as equal to ASCII ones.
-private func isID(_ s: String) -> Bool {
-    (1...64).contains(s.utf8.count)
-        && s.utf8.allSatisfy { c in
-            switch c {
-            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
-                UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), UInt8(ascii: "."), UInt8(ascii: "-"):
-                true
-            default: false
-            }
-        }
+private func isID(_ s: String) -> Bool { Feature.isID(s) }
+
+/// A text from the document, for use in a message. Its own quotes become single ones, so that the double quotes of a
+/// message always enclose names. The feedback form relies on that to leave them out.
+private func quoted(_ text: String) -> String {
+    let short = text.count > 40 ? text.prefix(37) + "…" : text
+    return "\"" + String(short.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 }) + "\""
 }
 
 /// A value from the file, short enough for a message.
@@ -232,6 +228,7 @@ private func shown(_ json: JSON?) -> String {
     case nil: return "missing"
     case .array?: return "a list"
     case .object?: return "an object"
+    case .string(let text)?: return quoted(text)
     case let json?:
         let text = json.formatted()
         return text.count > 40 ? text.prefix(40) + "…" : text
