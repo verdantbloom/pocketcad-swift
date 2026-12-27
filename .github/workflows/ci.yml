@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, m0]
+    branches: [main, m0, feedback]
   pull_request:
 
 permissions:
@@ -47,7 +47,8 @@ jobs:
       - run: swift run pocketcad conformance
       - run: swift run pocketcad conformance Fixtures
       - run: swift build -c release
-      - run: swift test --disable-xctest --sanitize=address --scratch-path .build/address
+      # The skipped test makes a real connection, and URLSession on Linux itself leaks a few bytes for each.
+      - run: swift test --disable-xctest --sanitize=address --scratch-path .build/address --skip aClosedPortMeansLater
       - run: swift test --disable-xctest --sanitize=thread --scratch-path .build/thread
 
   app:
@@ -105,18 +106,27 @@ jobs:
           id=$(xcrun simctl list devices available --json | jq -r \
             '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.name == "iPad (A16)")][0].udid')
           test "$id" != null
+          echo "IPAD=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/PocketCAD.app"
           xcrun simctl launch "$id" bar.verdantbloom.cad -sample 3-rounded-cube
           sleep 20
           xcrun simctl io "$id" screenshot "$RUNNER_TEMP/screenshots/ipad.png"
           xcrun simctl terminate "$id" bar.verdantbloom.cad
+      - name: Feedback on the iPad
+        run: >
+          xcodebuild test-without-building -project App/PocketCAD.xcodeproj -scheme PocketCAD
+          -destination "id=$IPAD" -derivedDataPath "$RUNNER_TEMP/build"
+          -only-testing:PocketCADUITests/FeedbackUITests/testSendsAPictureThatShowsTheSolid
+          -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad.xcresult"
       - name: Collect the screenshots of the tests
         if: always()
         run: |
-          if [ -d "$RUNNER_TEMP/tests.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tests.xcresult" --output-path "$RUNNER_TEMP/screenshots/tests"
-          fi
+          for name in tests ipad; do
+            if [ -d "$RUNNER_TEMP/$name.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/screenshots/$name"
+            fi
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -17,7 +17,7 @@ struct Viewport: UIViewRepresentable {
     }
 }
 
-final class ViewportView: MTKView, MTKViewDelegate {
+final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
     private var renderer: Renderer?
     private var model: ModelStore.Model?
     private var isStale = false
@@ -152,5 +152,12 @@ final class ViewportView: MTKView, MTKViewDelegate {
             camera: camera, dimmed: isStale, size: Vec2(Double(drawableSize.width), Double(drawableSize.height)),
             scale: Float(contentScaleFactor), to: pass
         ) { $0.present(drawable) }
+    }
+
+    func still() -> UIImage? {
+        renderer?.image(
+            camera: camera, dimmed: isStale, size: Vec2(Double(drawableSize.width), Double(drawableSize.height)),
+            scale: Float(contentScaleFactor)
+        ).map { UIImage(cgImage: $0) }
     }
 }

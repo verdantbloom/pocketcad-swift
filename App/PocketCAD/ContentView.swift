@@ -1,3 +1,4 @@
+import Feedback
 import PocketCADCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -8,6 +9,7 @@ struct ContentView: View {
     @State private var isPickingFile = false
     @State private var isShowingLicences = false
     @State private var fitRequests = 0
+    @State private var feedback = FeedbackForm()
 
     var body: some View {
         NavigationStack {
@@ -16,11 +18,15 @@ struct ContentView: View {
                 .overlay { if store.isLoading { ProgressView().controlSize(.large) } }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 0) {
-                        if let error = store.error { ErrorBanner(message: error, dismiss: store.dismissError) }
+                        if let error = store.error {
+                            ErrorBanner(
+                                message: feedback.isTakingPicture ? FeedbackReport.withoutNames(error) : error,
+                                dismiss: store.dismissError)
+                        }
                         if let model = store.model { InfoPanel(solid: model.solid) }
                     }
                 }
-                .navigationTitle(store.model?.title ?? "pocketcad")
+                .navigationTitle(feedback.isTakingPicture ? "pocketcad" : store.model?.title ?? "pocketcad")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar { toolbar }
@@ -32,6 +38,7 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $isShowingLicences) { LicencesView() }
+        .feedback(feedback)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -43,6 +50,7 @@ struct ContentView: View {
                         Button(sample.title) { store.open(sample.url) }
                     }
                 }
+                Button("Send feedback", systemImage: "bubble.left") { feedback.open(state: store.feedbackState) }
                 Button("Licences", systemImage: "info.circle") { isShowingLicences = true }
             }
         }

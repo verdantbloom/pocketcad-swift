@@ -5,7 +5,7 @@ let package = Package(
     name: "pocketcad",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "PocketCAD", targets: ["PocketCADCore", "PocketCADKernel"]),
+        .library(name: "PocketCAD", targets: ["PocketCADCore", "PocketCADKernel", "Feedback"]),
         .library(name: "PocketCADConformance", targets: ["PocketCADConformance"]),
         .executable(name: "pocketcad", targets: ["pocketcad"]),
     ],
@@ -36,6 +36,9 @@ let package = Package(
             name: "PocketCADTests",
             dependencies: ["PocketCADCore", "PocketCADKernel", "PocketCADConformance"]
         ),
+        // The feedback form without its screens. Knows nothing about CAD, so that other apps can copy it.
+        .target(name: "Feedback"),
+        .testTarget(name: "FeedbackTests", dependencies: ["Feedback"]),
     ],
     swiftLanguageModes: [.v6],
     cxxLanguageStandard: .cxx17

@@ -11,7 +11,8 @@ final class AppUITests: XCTestCase {
     }
 
     private func launch(_ arguments: String...) {
-        app.launchArguments = arguments
+        // No test may reach the real feedback service.
+        app.launchArguments = arguments + ["-feedbackPort", "1"]
         app.launch()
     }
 

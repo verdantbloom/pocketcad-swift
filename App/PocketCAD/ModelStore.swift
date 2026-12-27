@@ -11,6 +11,7 @@ final class ModelStore {
         let id: Int
         let title: String
         let fileName: String
+        let featureCount: Int
         let solid: EvaluatedModel
         let buffers: RenderBuffers
     }
@@ -71,7 +72,8 @@ final class ModelStore {
         let solid = try document.evaluate(with: ManifoldKernel()) { Task.isCancelled }
         let title = document.name.flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
         return Model(
-            id: id, title: title, fileName: document.fileName, solid: solid, buffers: RenderBuffers(solid))
+            id: id, title: title, fileName: document.fileName, featureCount: document.features.count, solid: solid,
+            buffers: RenderBuffers(solid))
     }
 
     private struct TooLarge: LocalizedError {

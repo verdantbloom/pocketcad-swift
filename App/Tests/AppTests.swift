@@ -1,4 +1,3 @@
-import Metal
 import PocketCADCore
 import PocketCADKernel
 import XCTest
@@ -13,39 +12,18 @@ final class AppTests: XCTestCase {
         return try Document(parsing: Array(try Data(contentsOf: url))).evaluate(with: ManifoldKernel())
     }
 
-    /// Draws into a texture and returns its pixels as blue, green, red, alpha.
+    /// Draws an image and returns its pixels as blue, green, red, alpha.
     private func render(_ solid: EvaluatedModel?, dimmed: Bool = false, size: Int = 400) throws -> [SIMD4<UInt8>] {
         let renderer = try Renderer()
         try renderer.load(solid.map(RenderBuffers.init))
-        func texture(_ format: MTLPixelFormat, samples: Int) throws -> MTLTexture {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
-            d.usage = .renderTarget
-            d.sampleCount = samples
-            d.textureType = samples > 1 ? .type2DMultisample : .type2D
-            d.storageMode = samples > 1 ? .private : .shared
-            return try XCTUnwrap(renderer.device.makeTexture(descriptor: d))
-        }
-        let target = try texture(Renderer.colorFormat, samples: 1)
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = try texture(Renderer.colorFormat, samples: Renderer.sampleCount)
-        pass.colorAttachments[0].resolveTexture = target
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .multisampleResolve
-        pass.colorAttachments[0].clearColor = Renderer.background
-        pass.depthAttachment.texture = try texture(Renderer.depthFormat, samples: Renderer.sampleCount)
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1
-
         var camera = OrbitCamera()
         let view = Vec2(Double(size), Double(size))
         if let solid { camera.fit(solid.bounds, viewSize: view) }
-        var commands: MTLCommandBuffer?
-        renderer.draw(camera: camera, dimmed: dimmed, size: view, scale: 1, to: pass) { commands = $0 }
-        let sent = try XCTUnwrap(commands)
-        sent.waitUntilCompleted()
-        XCTAssertNil(sent.error)
+        let image = try XCTUnwrap(renderer.image(camera: camera, dimmed: dimmed, size: view, scale: 1))
+        XCTAssertEqual(image.bytesPerRow, size * 4)
+        let data = try XCTUnwrap(image.dataProvider?.data) as Data
         var pixels = [SIMD4<UInt8>](repeating: .zero, count: size * size)
-        target.getBytes(&pixels, bytesPerRow: size * 4, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
+        _ = pixels.withUnsafeMutableBytes { data.copyBytes(to: $0) }
         return pixels
     }
 
@@ -80,5 +58,13 @@ final class AppTests: XCTestCase {
     func testTheLicencesAreInTheApp() throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "THIRD-PARTY", withExtension: "md"))
         XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("Manifold"))
+    }
+
+    func testThePrivacyManifestIsInTheApp() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let manifest = try PropertyListSerialization.propertyList(from: try Data(contentsOf: url), format: nil)
+        let entries = try XCTUnwrap(manifest as? [String: Any])
+        XCTAssertEqual(entries["NSPrivacyTracking"] as? Bool, false)
+        XCTAssertEqual((entries["NSPrivacyCollectedDataTypes"] as? [Any])?.count, 2)
     }
 }
