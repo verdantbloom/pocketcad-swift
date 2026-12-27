@@ -7,13 +7,19 @@ public struct Editor: Sendable {
         public let feature: String?
         public let field: NumberField?
         public let message: String
+        /// Constraints of the sketch that stand in the way.
+        public var constraints: [String] = []
     }
 
-    private var history: History
+    var history: History
     private var savedStep: Int?
 
-    public private(set) var selected: String?
-    public private(set) var refused: Problem?
+    public internal(set) var selected: String?
+    public internal(set) var refused: Problem?
+    /// Set while a sketch is open for drawing.
+    public internal(set) var mode: SketchMode?
+    /// Counts drags, so that each is one step for undo.
+    var drags = 0
 
     /// The last solid that could be built. It stays while `buildError` says why there is no newer one.
     public private(set) var solid: EvaluatedModel?
@@ -21,9 +27,11 @@ public struct Editor: Sendable {
     /// The step that `solid` or `buildError` belongs to.
     private var builtStep: Int?
 
-    public init(_ document: Document = .new(), isSaved: Bool = true) {
+    /// `sketch` is a feature to open for drawing at once.
+    public init(_ document: Document = .new(), isSaved: Bool = true, sketch: String? = nil) {
         history = History(document)
         savedStep = isSaved ? history.step : nil
+        if let sketch { openSketch(sketch) }
     }
 
     public var document: Document { history.document }
@@ -82,6 +90,13 @@ public struct Editor: Sendable {
     private mutating func tidyUp() {
         refused = nil
         if selectedFeature == nil { selected = nil }
+        guard mode != nil else { return }
+        mode?.drag = nil
+        // A line goes on from where it was.
+        let begun = history.begun
+        let isSameTool = begun?.tool == mode?.tool
+        mode?.begun = isSameTool ? begun : nil
+        lookAtSketch()
     }
 
     // MARK: Changing
@@ -163,34 +178,37 @@ public struct Editor: Sendable {
     }
 
     @discardableResult
-    private mutating func change(
+    mutating func change(
         _ id: String?, field: NumberField? = nil, _ change: (inout Document) throws(Refusal) -> Void
     ) -> Bool {
         var next = document
         do throws(Refusal) {
             try change(&next)
         } catch {
-            refused = Problem(feature: id, field: field, message: error.message)
+            refused = Problem(feature: id, field: field, message: error.message, constraints: error.constraints)
             return false
         }
         refused = nil
-        history.record(next, typing: field.flatMap { field in id.map { History.Typing(feature: $0, field: field) } })
+        history.record(next, merging: field.flatMap { field in id.map { .typing($0, field) } })
         return true
     }
 }
 
 /// Documents before and after each change. They share the storage of features that did not change.
-private struct History: Sendable {
-    struct Typing: Equatable, Sendable {
-        let feature: String
-        let field: NumberField
+struct History: Sendable {
+    /// Changes that follow each other in the same number, or in the same drag, are one step.
+    enum Merging: Equatable, Sendable {
+        case typing(String, NumberField)
+        case drag(Int)
     }
 
     private struct Step: Sendable {
         let id: Int
         let document: Document
-        /// Set while the next number in the same field replaces this step.
-        var typing: Typing?
+        /// Set while the next change of the same kind replaces this step.
+        var merging: Merging?
+        /// The shape in the open sketch that was not complete.
+        var begun: SketchMode.Begun?
     }
 
     private var steps: [Step]
@@ -204,17 +222,17 @@ private struct History: Sendable {
     var canUndo: Bool { at > 0 }
     var canRedo: Bool { at + 1 < steps.count }
 
-    mutating func record(_ document: Document, typing: Typing? = nil) {
+    mutating func record(_ document: Document, merging: Merging? = nil, begun: SketchMode.Begun? = nil) {
         if document == self.document { return }
         steps.removeSubrange((at + 1)...)
-        if at > 0, let typing, steps[at].typing == typing {
+        if at > 0, let merging, steps[at].merging == merging {
             steps.removeLast()
             at -= 1
             // Typed back to what it was: nothing has changed.
             if document == self.document { return }
         }
         made += 1
-        steps.append(Step(id: made, document: document, typing: typing))
+        steps.append(Step(id: made, document: document, merging: merging, begun: begun))
         at += 1
         let extra = steps.count - History.limit(for: document)
         if extra > 0 {
@@ -225,11 +243,14 @@ private struct History: Sendable {
 
     /// Fewer steps for very large documents, so that they do not fill the memory.
     private static func limit(for document: Document) -> Int {
-        let size = document.features.reduce(0) { $0 + 10 + ($1.points?.count ?? 0) + $1.inputs.count }
+        let size = document.features.reduce(0) { $0 + 10 + ($1.points?.count ?? 0) + $1.inputs.count
+                + 8 * (($1.sketch?.entities.count ?? 0) + ($1.sketch?.constraints.count ?? 0)) }
         return min(1000, max(10, 5_000_000 / max(1, size)))
     }
 
-    mutating func endMerging() { steps[at].typing = nil }
+    mutating func endMerging() { steps[at].merging = nil }
+
+    var begun: SketchMode.Begun? { steps[at].begun }
 
     mutating func undo() {
         endMerging()
