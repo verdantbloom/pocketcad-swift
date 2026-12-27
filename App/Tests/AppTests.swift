@@ -21,9 +21,9 @@ final class AppTests: XCTestCase {
         if let solid { camera.fit(solid.bounds, viewSize: view) }
         let image = try XCTUnwrap(renderer.image(camera: camera, dimmed: dimmed, size: view, scale: 1))
         XCTAssertEqual(image.bytesPerRow, size * 4)
-        let data = try XCTUnwrap(image.dataProvider?.data) as Data
+        let bytes = try XCTUnwrap(image.dataProvider?.data)
         var pixels = [SIMD4<UInt8>](repeating: .zero, count: size * size)
-        _ = pixels.withUnsafeMutableBytes { data.copyBytes(to: $0) }
+        _ = pixels.withUnsafeMutableBytes { (bytes as Data).copyBytes(to: $0) }
         return pixels
     }
 

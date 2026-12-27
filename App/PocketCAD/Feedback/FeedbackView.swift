@@ -7,11 +7,11 @@ struct FeedbackView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
-    @State private var kind: FeedbackReport.Kind?
+    @State private var kind: FeedbackReport.Kind? = nil
     @State private var includesPicture = true
     @State private var isSending = false
-    @State private var problem: String?
-    @State private var outcome: FeedbackSender.Outcome?
+    @State private var problem: String? = nil
+    @State private var outcome: FeedbackSender.Outcome? = nil
 
     var body: some View {
         NavigationStack {
