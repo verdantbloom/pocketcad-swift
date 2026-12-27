@@ -76,7 +76,7 @@ private func drilled() throws -> Editor {
             #expect(e.buildError == nil && e.solid?.mesh.isClosed == true, "\(type)")
             #expect(try parse(e.document.serialized()) == e.document)
         }
-        #expect(e.document.features.map(\.id) == ["box1", "box2", "cylinder1", "sphere1", "extrude1", "transform1", "union1", "subtract1", "intersect1"])
+        #expect(e.document.features.map(\.id) == ["box1", "box2", "cylinder1", "sphere1", "extrude1", "round1", "bevel1", "transform1", "union1", "subtract1", "intersect1"])
     }
 
     @Test func everyNumberCanBeChanged() throws {

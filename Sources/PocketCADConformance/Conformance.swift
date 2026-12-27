@@ -2,7 +2,7 @@ import Foundation
 import PocketCADCore
 
 /// Runs conformance fixtures: `<name>.pcad` against `<name>.expected.json`, and the same in the `invalid`
-/// folder. Any other `<name>.json` is a case for the sketch solver. Used by the command line tool, the tests, and the tests in the iOS Simulator.
+/// folder. Any other `<name>.json` is a case for the sketch solver or for cutting a corner of a sketch. Used by the command line tool, the tests, and the tests in the iOS Simulator.
 public struct Conformance: Sendable {
     public struct Result: Sendable {
         public let name: String
@@ -19,7 +19,7 @@ public struct Conformance: Sendable {
 
     public init(directory: URL, kernel: some Kernel) throws {
         var names: Set<String> = []
-        for folder in ["", "invalid/"] {
+        for folder in ["", "invalid/", "refused/"] {
             let url = directory.appendingPathComponent(folder)
             if !folder.isEmpty && !FileManager.default.fileExists(atPath: url.path) { continue }
             for file in try FileManager.default.contentsOfDirectory(atPath: url.path) {
@@ -37,7 +37,7 @@ public struct Conformance: Sendable {
                 do {
                     failure =
                         name.hasSuffix(".json")
-                        ? try Conformance.checkSolver(directory.appendingPathComponent(name))
+                        ? try Conformance.checkSketch(directory.appendingPathComponent(name))
                         : try Conformance.check(name, in: directory, kernel)
                 } catch {
                     failure = "\(error)"
@@ -95,9 +95,10 @@ public struct Conformance: Sendable {
         return Vec3(x, y, z)
     }
 
-    /// The folder with the version 2 documents and the one with solver cases, next to that with the version 1 documents.
+    /// The folders for version 2, next to that with the version 1 documents: sketches, solver cases, rounded and bevelled
+    /// solids, and sketch corners.
     public static func version2(besides fixtures: URL) -> [URL] {
-        ["cad-v2", "cad-v2-solve"].map { fixtures.deletingLastPathComponent().appendingPathComponent($0) }
+        ["cad-v2", "cad-v2-solve", "cad-v2-rims", "cad-v2-corners"].map { fixtures.deletingLastPathComponent().appendingPathComponent($0) }
     }
 
     /// `POCKETCAD_FIXTURES` if it is set, else the fixtures of the pocketcad repository around `package`.

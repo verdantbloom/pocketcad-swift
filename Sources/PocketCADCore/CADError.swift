@@ -6,6 +6,10 @@ public struct CADError: Error, Equatable, Sendable, CustomStringConvertible {
         case unsupported = "E_UNSUPPORTED"
         /// The curves of a sketch do not make a clean outline.
         case profile = "E_PROFILE"
+        /// A round or bevel is on an edge that is gone.
+        case brokenReference = "E_BROKEN_REF"
+        /// A round or bevel does not fit on its solid.
+        case rim = "E_RIM"
         case emptyResult = "E_EMPTY_RESULT"
         case kernel = "E_KERNEL"
     }

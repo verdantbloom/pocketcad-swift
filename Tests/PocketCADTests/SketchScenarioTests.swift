@@ -4,7 +4,7 @@ import Testing
 @testable import PocketCADCore
 
 /// Draws with fingers on a canvas of the size of an iPhone, as the UI tests of the app do.
-private struct Hand {
+struct Hand {
     var e: Editor
     var canvas = SketchCanvas()
 

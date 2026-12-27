@@ -196,7 +196,7 @@ extension Profile {
     }
 
     /// All edges must be further apart than `Sketch.same`, except neighbours, which must not fold back.
-    fileprivate static func checkDistances(_ loops: [Loop]) throws(ProfileFault) {
+    static func checkDistances(_ loops: [Loop]) throws(ProfileFault) {
         var edges: [Edge] = []
         for (l, loop) in loops.enumerated() {
             let n = loop.vertices.count
@@ -258,38 +258,15 @@ extension Tessellator {
     /// Fills the regions of a sketch from `h2` below its plane to `h` above. The faces are "bottom", "top", and one
     /// "side:" for each curve.
     static func pad(_ regions: [Profile.Region], of sketch: Sketch, h: Double, h2: Double) -> Solid {
-        var names = ["bottom", "top"]
-        var side: [String: UInt32] = [:]
-        var mesh = Mesh()
-        func add(_ a: Int, _ b: Int, _ c: Int, _ face: UInt32) {
-            mesh.triangles.append(SIMD3(UInt32(a), UInt32(b), UInt32(c)))
-            mesh.faces.append(face)
+        var loops: [Profile.Loop] = []
+        let numbers = regions.map { region in
+            loops += region.loops
+            return Array((loops.count - region.loops.count)..<loops.count)
         }
-        for region in regions {
-            let outline = region.loops.flatMap(\.vertices)
-            let low = mesh.positions.count, high = low + outline.count
-            mesh.positions += outline.map { sketch.plane.world($0, sketch.offset - h2) }
-            mesh.positions += outline.map { sketch.plane.world($0, sketch.offset + h) }
-            for t in Polygon.triangulate(region.outer.vertices, holes: region.holes.map(\.vertices)) {
-                add(low + t.z, low + t.y, low + t.x, 0)
-                add(high + t.x, high + t.y, high + t.z, 1)
-            }
-            var first = 0
-            for loop in region.loops {
-                let n = loop.vertices.count
-                for i in 0..<n {
-                    let a = first + i, b = first + (i + 1) % n
-                    let curve = loop.curves[i]
-                    if side[curve] == nil {
-                        side[curve] = UInt32(names.count)
-                        names.append("side:" + curve)
-                    }
-                    add(low + a, low + b, high + b, side[curve]!)
-                    add(low + a, high + b, high + a, side[curve]!)
-                }
-                first += n
-            }
-        }
-        return (mesh, names)
+        let outline = loops.map(\.vertices)
+        return stack(
+            [(0 - h2, outline), (h, outline)], regions: numbers, place: { sketch.plane.world($0, sketch.offset + $1) },
+            bottom: "bottom", top: "top"
+        ) { _, l, k in "side:" + loops[l].curves[k] }
     }
 }

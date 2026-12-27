@@ -24,6 +24,7 @@ extension Document {
     /// takes the newest sketch; without one nothing is added. A sketch is no solid, so it never is the result.
     @discardableResult
     public mutating func add(_ type: FeatureType, source: String? = nil) -> String? {
+        if type == .round || type == .bevel { return try? addRim(type, on: source ?? root) }
         let solid = source.flatMap(feature).flatMap { $0.isSolid ? $0.id : nil } ?? root
         guard let kind = starting(type, source: solid) else { return nil }
         let id = freeID(type.rawValue)
@@ -32,7 +33,7 @@ extension Document {
         return id
     }
 
-    private func freeID(_ word: String) -> String {
+    func freeID(_ word: String) -> String {
         let used = Set(features.map(\.id))
         return (1...).lazy.map { "\(word)\($0)" }.first { !used.contains($0) }!
     }
@@ -51,6 +52,7 @@ extension Document {
             let points = [Vec2(0, 0), Vec2(30, 0), Vec2(30, 10), Vec2(10, 10), Vec2(10, 20), Vec2(0, 20)]
             return .extrude(points: points, h: 10)
         case .sketch: return .sketch(.starting(on: .xy))
+        case .round, .bevel: return nil
         case .pad: return features.last { !$0.isSolid }.map { .pad(sketch: $0.id, h: 10, h2: 0) }
         case .transform: return .transform(input: source, translate: .zero, rotate: .zero)
         case .union: return .boolean(.union, inputs: open())
@@ -99,18 +101,28 @@ extension Document {
         return id
     }
 
-    /// The pad that this subtraction cuts away, when it is a pocket: a base, and one pad that nothing else uses.
-    public func pocketTool(of id: String) -> Feature? {
+    /// The pad that this subtraction cuts away, when it is a pocket: a base, and one pad that nothing else uses. The
+    /// pad may have rounds and bevels on it.
+    public func pocketTool(of id: String) -> Feature? { pocketChain(of: id)?.prism }
+
+    private func pocketChain(of id: String) -> RimChain? {
         guard case .boolean(.subtract, let inputs)? = feature(id)?.kind, inputs.count == 2,
-            let tool = feature(inputs[1]), tool.type == .pad, users(of: tool.id).count == 1
+            let chain = features.chain(to: inputs[1], places), chain.prism.type == .pad,
+            ([chain.prism] + chain.rims).allSatisfy({ users(of: $0.id).count == 1 })
         else { return nil }
-        return tool
+        return chain
     }
 
-    /// Makes a pad go the other way.
+    /// Makes a pad go the other way. Its rounds and bevels stay on the same edges.
     public mutating func flip(_ id: String) throws(Refusal) {
         guard let at = index(of: id), case .pad(let sketch, let h, let h2) = features[at].kind else { throw missing(id) }
         features[at].kind = .pad(sketch: sketch, h: h2, h2: h)
+        let places = places
+        for i in features.indices {
+            guard var rim = features[i].rim, features.chain(to: features[i].id, places)?.prism.id == id else { continue }
+            rim.place = rim.place.flipped
+            features[i].kind = .rim(rim)
+        }
     }
 
     public mutating func setPlane(_ plane: SketchPlane, of id: String) throws(Refusal) {
@@ -179,6 +191,12 @@ extension Document {
     /// What `id` could use besides what it uses now: only features above it.
     public func freeInputs(of id: String) -> [String] {
         guard let at = index(of: id) else { return [] }
+        if features[at].rim != nil {
+            return features[..<at].map(\.id).filter { other in
+                var trial = self
+                return !features[at].inputs.contains(other) && (try? trial.setInput(0, of: id, to: other)) != nil
+            }
+        }
         let needsSketch = features[at].type == .pad
         return features[..<at].filter { $0.isSolid != needsSketch && !features[at].inputs.contains($0.id) }.map(\.id)
     }
@@ -193,6 +211,7 @@ extension Document {
             try checkInput(new, for: at)
             inputs[i] = new
         }
+        if features[at].rim != nil { return try setPrism(new, of: at) }
         features[at].setInputs(inputs)
     }
 
@@ -220,7 +239,7 @@ extension Document {
         }
     }
 
-    private func missing(_ id: String) -> Refusal { Refusal("There is no feature \"\(id)\".") }
+    func missing(_ id: String) -> Refusal { Refusal("There is no feature \"\(id)\".") }
 
     // MARK: Deleting
 
@@ -238,7 +257,10 @@ extension Document {
     /// The pad that a pocket cuts away goes together with the pocket, as it came.
     public func deleting(_ id: String) throws(Refusal) -> Deletion {
         guard index(of: id) != nil else { throw missing(id) }
-        if let tool = pocketTool(of: id), let rest = try? removing(id) { return try rest.document.removing(tool.id) }
+        if let chain = pocketChain(of: id), var rest = try? removing(id).document {
+            for rim in chain.rims.reversed() { rest = try rest.removing(rim.id).document }
+            return try rest.removing(chain.prism.id)
+        }
         return try removing(id)
     }
 

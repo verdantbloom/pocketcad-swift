@@ -26,7 +26,11 @@ private struct Reader {
     /// Ids of the features so far that are sketches, including broken ones.
     var sketches: Set<String> = []
     var isVersion2 = false
-    var allowsSketches = false
+    var capabilities: Set<Document.Capability> = []
+    /// The prisms so far, each with the rounds and bevels on it, by the id of the last of these.
+    var prisms: [String: PrismState] = [:]
+    /// Ids of features with a problem of their own. What uses them is not judged by it.
+    var broken: Set<String> = []
 
     mutating func document(_ json: JSON) -> Document? {
         guard case .object(let top) = json, top["format"]?.string == "pocketcad" else {
@@ -43,11 +47,11 @@ private struct Reader {
                 return fail("The document needs \"requires\" to be a list of names.")
             }
             let names = list.compactMap(\.string)
-            if let missing = names.first(where: { $0 != "sketch" }) {
+            if let missing = names.first(where: { Document.Capability(rawValue: $0) == nil }) {
                 problems.append(CADError(.unsupported, "This file needs \(quoted(missing)), which this app cannot do yet."))
                 return nil
             }
-            allowsSketches = !names.isEmpty
+            capabilities = Set(names.compactMap(Document.Capability.init))
         }
         guard case .array(let list)? = top["features"] else {
             return fail("The document has no \"features\" list.")
@@ -89,18 +93,36 @@ private struct Reader {
         }
         defer { earlier.insert(id) }
 
-        if isVersion2, let type = o["type"]?.string, type == "sketch" || type == "pad" {
+        broken.insert(id)
+        if isVersion2, let type = o["type"]?.string,
+            let needed: Document.Capability = ["sketch": .sketch, "pad": .sketch, "round": .rims, "bevel": .rims][type]
+        {
             if type == "sketch" { sketches.insert(id) }
-            if !allowsSketches {
+            if !capabilities.contains(needed) {
                 return fail(
-                    feature: id, "Feature \"\(id)\" is a \(type), but \"requires\" does not list \"sketch\".")
+                    feature: id, "Feature \"\(id)\" is a \(type), but \"requires\" does not list \"\(needed.rawValue)\".")
             }
         }
         var fields = Fields(id: id, object: o, earlier: earlier, all: all, sketches: sketches, isVersion2: isVersion2)
         let kind = fields.kind()
         problems += fields.problems
         guard let kind, fields.problems.isEmpty else { return nil }
-        return Feature(id: id, kind: kind, extra: o.without(fields.known))
+        let feature = Feature(id: id, kind: kind, extra: o.without(fields.known))
+        if let rim = feature.rim {
+            if broken.contains(rim.input) { return nil }
+            guard var prism = prisms[rim.input] else {
+                return fail(
+                    feature: id,
+                    "Feature \"\(id)\" uses \"\(rim.input)\". Only a box, cylinder, extrusion or pad has edges to round or bevel, "
+                        + "before it is moved or combined.")
+            }
+            if let problem = prism.add(rim) { return fail(feature: id, "Feature \"\(id)\" \(problem).") }
+            prisms[id] = prism
+        } else {
+            prisms[id] = PrismState(feature)
+        }
+        broken.remove(id)
+        return feature
     }
 
     private mutating func fail<T>(feature: String? = nil, _ message: String) -> T? {
@@ -166,6 +188,21 @@ private struct Fields {
             guard let source, let sketch = reference(source, toSketch: true), let h, let h2 else { return nil }
             if !(h + h2 > 0) { return fail("needs \"h\" or \"h2\" to be greater than 0") }
             return .pad(sketch: sketch, h: h, h2: h2)
+        case "round" where isVersion2, "bevel" where isVersion2:
+            let source = input(), place = place()
+            let shape: Rim.Shape?
+            if type == "round" {
+                let r = size("r"), n = segments(Feature.arcSegmentRange)
+                shape = r.flatMap { r in n.map { .round(r: r, segments: $0) } }
+            } else {
+                let d = size("d"), d2 = object["d2"] == nil ? nil : size("d2")
+                shape = d.map { .bevel(d: $0, d2: d2) }
+            }
+            let loops = object["loops"] == nil ? nil : names("loops"), sides = object["sides"] == nil ? nil : names("sides")
+            if loops != nil && sides != nil { return fail("has both \"loops\" and \"sides\"") }
+            guard let source, let place, let shape else { return nil }
+            return .rim(
+                Rim(input: source, place: place, shape: shape, edges: loops.map { .loops($0) } ?? sides.map { .sides($0) } ?? .all))
         default:
             guard let operation = BooleanOperation(rawValue: type) else {
                 return fail("has the unknown type \(shown(object["type"]))")
@@ -200,10 +237,25 @@ private struct Fields {
         return value >= 0 ? value : fail("needs \"\(name)\" not to be negative, but it is \(shown(json))")
     }
 
-    private mutating func segments() -> Int? {
+    private mutating func place() -> Rim.Place? {
+        guard let json = field("at") else { return nil }
+        return json.string.flatMap(Rim.Place.init) ?? fail("needs \"at\" to be top, bottom, mouth or foot, not \(shown(json))")
+    }
+
+    private mutating func names(_ name: String) -> [String]? {
+        guard let json = field(name) else { return nil }
+        guard case .array(let list) = json, !list.isEmpty else { return fail("needs \"\(name)\" to be a list of names") }
+        let names = list.compactMap(\.string)
+        if names.count != list.count { return fail("needs \"\(name)\" to be a list of names") }
+        // Compared as bytes, as ids are.
+        if Set(names.map { Array($0.utf8) }).count != names.count { return fail("has a name twice in \"\(name)\"") }
+        return names
+    }
+
+    private mutating func segments(_ range: ClosedRange<Int> = Feature.segmentRange) -> Int? {
         guard let json = field("segments"), let value = finite(json, "segments") else { return nil }
-        guard let n = Int(exactly: value), Feature.segmentRange.contains(n) else {
-            return fail("needs \"segments\" to be a whole number from 3 to 1024, but it is \(shown(json))")
+        guard let n = Int(exactly: value), range.contains(n) else {
+            return fail("needs \"segments\" to be a whole number from \(range.lowerBound) to \(range.upperBound), but it is \(shown(json))")
         }
         return n
     }

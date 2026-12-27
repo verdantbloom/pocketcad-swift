@@ -2,11 +2,16 @@ import Foundation
 import PocketCADCore
 
 extension Conformance {
+    /// A case for sketches: a corner to cut when it has an operation, else something for the solver.
+    static func checkSketch(_ file: URL) throws -> String? {
+        guard case .object(let test) = try JSON(parsing: Array(try Data(contentsOf: file))) else { return "the case is not an object" }
+        return try test["operation"] == nil ? checkSolver(test) : checkCorner(test)
+    }
+
     /// One solver case: a sketch, perhaps a change to it, and what the solver must then find. Sketches are read and
     /// changed as documents are, inside a small file around them.
-    static func checkSolver(_ file: URL) throws -> String? {
-        guard case .object(let test) = try JSON(parsing: Array(try Data(contentsOf: file))),
-            case .object(let stored)? = test["sketch"], case .object(let expected)? = test["expected"], let edit = test["edit"]
+    static func checkSolver(_ test: JSONObject) throws -> String? {
+        guard case .object(let stored)? = test["sketch"], case .object(let expected)? = test["expected"], let edit = test["edit"]
         else { return "the case needs a sketch, an edit and what is expected" }
         guard let before = try sketch(stored).freedom(), before.isSolved else { return "the stored sketch is not solved" }
 
@@ -44,7 +49,7 @@ extension Conformance {
         }
     }
 
-    private static func names(_ json: JSON?) -> Set<String> {
+    static func names(_ json: JSON?) -> Set<String> {
         guard case .array(let list)? = json else { return [] }
         return Set(list.compactMap(\.string))
     }
@@ -58,7 +63,7 @@ extension Conformance {
         }
     }
 
-    private static func sketch(_ json: JSONObject) throws -> Sketch {
+    static func sketch(_ json: JSONObject) throws -> Sketch {
         let id = json["id"]?.string ?? ""
         let box = #"{"id":"solid-beside-it","type":"box","x":1,"y":1,"z":1}"#
         let text =

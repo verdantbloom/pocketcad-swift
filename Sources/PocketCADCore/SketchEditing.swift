@@ -193,7 +193,13 @@ extension Sketch {
         constraints[i].isDriving = true
         // What stood there while it only measured, if that was no number.
         constraints[i].extra = constraints[i].extra.without(["value"])
+        let before = cutLines()
         try settle()
+        if !before.isSubset(of: cutLines()) {
+            throw Refusal(
+                "This size does not fit: a line next to a rounded or bevelled corner would be used up. Use another size, or change "
+                    + "the size of that corner first.")
+        }
     }
 
     /// Lets a constraint only measure, or makes it a rule again with what it measures now.

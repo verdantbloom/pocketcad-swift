@@ -1,6 +1,6 @@
 /// The kinds of feature of the shared format, in the order in which the app offers them.
 public enum FeatureType: String, CaseIterable, Sendable {
-    case box, cylinder, sphere, extrude, sketch, pad, transform, union, subtract, intersect
+    case box, cylinder, sphere, extrude, sketch, pad, round, bevel, transform, union, subtract, intersect
 }
 
 public enum Axis: Int, CaseIterable, Sendable {
@@ -15,6 +15,8 @@ public enum NumberField: Hashable, Sendable {
     case radius, height, segments
     /// How far a pad reaches below the plane of its sketch, and where that plane is.
     case heightBelow, offset
+    /// How far a bevel goes into the end face, and along the wall.
+    case inward, alongWall
     case translate(Axis), rotate(Axis)
     /// Points of an extrusion are counted from 0. They have no Z.
     case point(Int, Axis)
@@ -26,6 +28,8 @@ public enum NumberField: Hashable, Sendable {
         case .height: "Height"
         case .heightBelow: "Height below"
         case .offset: "Offset"
+        case .inward: "Into the face"
+        case .alongWall: "Along the wall"
         case .segments: "Segments"
         case .translate(let axis): "Move \(axis.name)"
         case .rotate(let axis): "Turn \(axis.name)"
@@ -70,6 +74,11 @@ extension Feature {
         case .boolean(.intersect, _): .intersect
         case .sketch: .sketch
         case .pad: .pad
+        case .rim(let rim):
+            switch rim.shape {
+            case .round: .round
+            case .bevel: .bevel
+            }
         }
     }
 
@@ -84,6 +93,7 @@ extension Feature {
         case .boolean: []
         case .sketch: [.offset]
         case .pad: [.height, .heightBelow]
+        case .rim: type == .round ? [.radius, .segments] : [.inward, .alongWall]
         }
     }
 
@@ -96,6 +106,14 @@ extension Feature {
     /// Nil when this feature has no such number.
     public func value(of field: NumberField) -> Double? {
         switch (kind, field) {
+        case (.rim(let rim), _):
+            switch (rim.shape, field) {
+            case (.round(let r, _), .radius): r
+            case (.round(_, let n), .segments): Double(n)
+            case (.bevel(let d, _), .inward): d
+            case (.bevel(let d, let d2), .alongWall): d2 ?? d
+            default: nil
+            }
         case (.box(let x, let y, let z), .size(let axis)): Vec3(x, y, z)[axis.rawValue]
         case (.cylinder(let r, _, _), .radius), (.sphere(let r, _), .radius): r
         case (.cylinder(_, let h, _), .height), (.extrude(_, let h), .height), (.pad(_, let h, _), .height): h
@@ -117,9 +135,9 @@ extension Feature {
             if value > 0 { return value }
             throw Refusal("\(field.name) must be greater than 0.")
         }
-        func count() throws(Refusal) -> Int {
-            if let n = Int(exactly: value), Feature.segmentRange.contains(n) { return n }
-            throw Refusal("\(field.name) must be a whole number from 3 to 1024.")
+        func count(_ range: ClosedRange<Int> = Feature.segmentRange) throws(Refusal) -> Int {
+            if let n = Int(exactly: value), range.contains(n) { return n }
+            throw Refusal("\(field.name) must be a whole number from \(range.lowerBound) to \(range.upperBound).")
         }
         switch (kind, field) {
         case (.box(let x, let y, let z), .size(let axis)):
@@ -143,6 +161,16 @@ extension Feature {
             try setPoints(points)
         case (.pad(let sketch, _, let h2), .height): try setPad(sketch, value, h2)
         case (.pad(let sketch, let h, _), .heightBelow): try setPad(sketch, h, value)
+        case (.rim(var rim), _):
+            switch (rim.shape, field) {
+            case (.round(_, let n), .radius): rim.shape = .round(r: try size(), segments: n)
+            case (.round(let r, _), .segments): rim.shape = .round(r: r, segments: try count(Feature.arcSegmentRange))
+            case (.bevel(_, let d2), .inward): rim.shape = .bevel(d: try size(), d2: d2)
+            // The same again means that both follow each other.
+            case (.bevel(let d, _), .alongWall): rim.shape = .bevel(d: d, d2: try size() == d ? nil : value)
+            default: throw Refusal("This feature has no \(field.name).")
+            }
+            kind = .rim(rim)
         case (.sketch(var sketch), .offset):
             sketch.offset = value
             kind = .sketch(sketch)
@@ -168,6 +196,9 @@ extension Feature {
             kind = .transform(input: inputs[0], translate: translate, rotate: rotate)
         case .boolean(let operation, _): kind = .boolean(operation, inputs: inputs)
         case .pad(_, let h, let h2): kind = .pad(sketch: inputs[0], h: h, h2: h2)
+        case .rim(var rim):
+            rim.input = inputs[0]
+            kind = .rim(rim)
         default: break
         }
     }

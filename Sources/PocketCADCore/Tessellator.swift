@@ -68,7 +68,7 @@ enum Tessellator {
         return out
     }
 
-    private static func ring(_ r: Double, _ n: Int) -> [Vec2] {
+    static func ring(_ r: Double, _ n: Int) -> [Vec2] {
         (0..<n).map { k in
             let angle = 360 * Double(k) / Double(n)
             return Vec2(r * cosDegrees(angle), r * sinDegrees(angle))

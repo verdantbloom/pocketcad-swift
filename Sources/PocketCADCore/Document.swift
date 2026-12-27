@@ -37,6 +37,8 @@ public struct Feature: Equatable, Sendable {
         case sketch(Sketch)
         /// Fills a sketch from `h2` below its plane to `h` above it.
         case pad(sketch: String, h: Double, h2: Double)
+        /// Rounds or bevels edges of a prism.
+        case rim(Rim)
     }
 
     public var id: String
@@ -55,12 +57,18 @@ public struct Feature: Equatable, Sendable {
         case .transform(let input, _, _): [input]
         case .boolean(_, let inputs): inputs
         case .pad(let sketch, _, _): [sketch]
+        case .rim(let rim): [rim.input]
         }
     }
 
     public var sketch: Sketch? {
         guard case .sketch(let sketch) = kind else { return nil }
         return sketch
+    }
+
+    public var rim: Rim? {
+        guard case .rim(let rim) = kind else { return nil }
+        return rim
     }
 
     public var isSolid: Bool { sketch == nil }
@@ -81,24 +89,37 @@ extension Document {
         var top = JSONObject()
         top.append("format", .string("pocketcad"))
         // The lowest version that can hold the document.
-        let needsSketch = self.needsSketch
-        top.append("version", JSON(needsSketch ? 2 : 1))
+        let needs = capabilities
+        top.append("version", JSON(needs.isEmpty ? 1 : 2))
         if let name { top.append("name", .string(name)) }
-        if needsSketch { top.append("requires", .array([.string("sketch")])) }
+        if !needs.isEmpty { top.append("requires", .array(needs.map { .string($0.rawValue) })) }
         top.append("features", .array(features.map { .object($0.json) }))
         top.append("root", .string(root))
         // A version 1 file can hold something else called "requires", which means nothing there.
-        let extra = needsSketch ? extra.without(["requires"]) : extra
+        let extra = needs.isEmpty ? extra : extra.without(["requires"])
         for member in extra.members { top.append(member.key, member.value) }
         return JSON.object(top).formatted() + "\n"
     }
 
-    private var needsSketch: Bool {
-        features.contains { $0.type == .sketch || $0.type == .pad }
+    /// Parts of version 2 that a reader has to know.
+    enum Capability: String, CaseIterable { case sketch, rims }
+
+    /// Exactly those that this document needs.
+    private var capabilities: [Capability] {
+        let used = Set(features.compactMap(\.capability))
+        return Capability.allCases.filter(used.contains)
     }
 }
 
 extension Feature {
+    fileprivate var capability: Document.Capability? {
+        switch kind {
+        case .sketch, .pad: .sketch
+        case .rim: .rims
+        case .box, .cylinder, .sphere, .extrude, .transform, .boolean: nil
+        }
+    }
+
     fileprivate var json: JSONObject {
         var o = JSONObject()
         o.append("id", .string(id))
@@ -138,6 +159,23 @@ extension Feature {
             o.append("sketch", .string(sketch))
             o.append("h", JSON(h))
             if h2 != 0 { o.append("h2", JSON(h2)) }
+        case .rim(let rim):
+            o.append("type", .string(type.rawValue))
+            o.append("input", .string(rim.input))
+            o.append("at", .string(rim.place.rawValue))
+            switch rim.shape {
+            case .round(let r, let segments):
+                o.append("r", JSON(r))
+                o.append("segments", JSON(Double(segments)))
+            case .bevel(let d, let d2):
+                o.append("d", JSON(d))
+                if let d2 { o.append("d2", JSON(d2)) }
+            }
+            switch rim.edges {
+            case .all: break
+            case .loops(let names): o.append("loops", .array(names.map { .string($0) }))
+            case .sides(let names): o.append("sides", .array(names.map { .string($0) }))
+            }
         }
         for member in extra.members { o.append(member.key, member.value) }
         return o

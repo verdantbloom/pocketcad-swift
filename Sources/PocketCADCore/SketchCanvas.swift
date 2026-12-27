@@ -23,13 +23,14 @@ public struct SketchCamera: Equatable, Sendable {
         return [1, 2, 5, 10].map { $0 * ten }.first { $0 >= least * 0.999 } ?? 10 * ten
     }
 
-    /// Shows everything between two corners, with a margin.
-    public mutating func fit(_ low: Vec2, _ high: Vec2) {
+    /// Shows everything between two corners, with a margin on each side that small views reduce.
+    public mutating func fit(_ low: Vec2, _ high: Vec2, margin: Double) {
         guard viewSize.x > 0, viewSize.y > 0 else { return }
         center = low / 2 + high / 2
         let size = high - low
-        let across = min(viewSize.x / max(size.x, 1e-3), viewSize.y / max(size.y, 1e-3))
-        scale = min(1e5, max(1e-5, across * 0.84))
+        func room(_ whole: Double) -> Double { max(whole - 2 * margin, 0.6 * whole) }
+        let across = min(room(viewSize.x) / max(size.x, 1e-3), room(viewSize.y) / max(size.y, 1e-3))
+        scale = min(1e5, max(1e-5, across))
     }
 
     /// Follows fingers from where they were to where they are. One moves the view, two also zoom it.
@@ -256,7 +257,8 @@ public struct SketchCanvas: Equatable, Sendable {
             low = Vec2(min(low.x, p.x), min(low.y, p.y))
             high = Vec2(max(high.x, p.x), max(high.y, p.y))
         }
-        camera.fit(low, high)
+        // Dimensions stand outside the sketch.
+        camera.fit(low, high, margin: 52)
     }
 
     public func picture(_ editor: Editor) -> SketchPicture {
@@ -281,11 +283,17 @@ public struct SketchCanvas: Equatable, Sendable {
                         style: style(entity)))
             }
         }
-        var stacks: [String: Int] = [:]
-        for constraint in sketch.constraints {
+        let pieces = out.curves.flatMap { curve -> [(Vec2, Vec2)] in
+            let p = curve.points
+            return zip(p, p.dropFirst()) + (curve.isClosed && p.count > 1 ? [(p[p.count - 1], p[0])] : [])
+        }
+        var layout = LabelLayout(
+            curves: pieces, dots: out.dots.map(\.at), viewSize: camera.viewSize, count: sketch.constraints.count)
+        // Short dimensions first, so that long ones go around them, and signs where there is room left.
+        for constraint in inOrder(sketch) {
             let style: SketchPicture.Style =
                 mode.chosen.contains(constraint.id) ? .chosen : wrong.contains(constraint.id) ? .wrong : .dimension
-            addLabels(constraint, sketch, style, &stacks, &out)
+            addLabels(constraint, sketch, style, &layout, &out)
         }
         // A sketch without any curves is just empty, not wrong.
         if let place = mode.fault?.place, sketch.entities.contains(where: { $0.kind != .point }), mode.pending.isEmpty {
@@ -302,27 +310,31 @@ public struct SketchCanvas: Equatable, Sendable {
         return camera.screen(points[entity.kind == .circle ? points.count / 8 : points.count / 2])
     }
 
+    private func inOrder(_ sketch: Sketch) -> [SketchConstraint] {
+        func rank(_ constraint: SketchConstraint) -> Double {
+            guard let type = constraint.type, type.isDimension else { return .infinity }
+            return type == .angle ? 0 : abs(sketch.measure(constraint) ?? 0)
+        }
+        return sketch.constraints.enumerated().map { (rank($0.element), $0.offset, $0.element) }
+            .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+    }
+
     private func addLabels(
-        _ constraint: SketchConstraint, _ sketch: Sketch, _ style: SketchPicture.Style, _ stacks: inout [String: Int],
+        _ constraint: SketchConstraint, _ sketch: Sketch, _ style: SketchPicture.Style, _ layout: inout LabelLayout,
         _ out: inout SketchPicture
     ) {
         guard let type = constraint.type else { return }
         let used = constraint.refs.compactMap(sketch.entity)
         guard let first = used.first else { return }
-        func add(_ text: String, _ at: Vec2) {
-            out.labels.append(SketchPicture.Label(constraint: constraint.id, at: at, text: text, style: style))
-        }
-        func addLine(_ a: Vec2, _ b: Vec2) {
-            out.curves.append(SketchPicture.Curve(points: [a, b], isClosed: false, style: style))
+        func add(_ text: String, _ options: [LabelLayout.Option]) {
+            guard let best = layout.place(text, options) else { return }
+            for (a, b) in best.lines { out.curves.append(SketchPicture.Curve(points: [a, b], isClosed: false, style: style)) }
+            out.labels.append(SketchPicture.Label(constraint: constraint.id, at: best.at, text: text, style: style))
         }
         guard type.isDimension else {
             let sign = constraint.isDriving ? type.sign : "(\(type.sign))"
             let curves = used.filter { $0.kind != .point }
-            for entity in curves.isEmpty ? [first] : curves {
-                let count = stacks[entity.id, default: 0]
-                stacks[entity.id] = count + 1
-                add(sign, middle(entity, sketch) + Vec2(14 + 16 * Double(count), 14))
-            }
+            for entity in curves.isEmpty ? [first] : curves { add(sign, LabelLayout.around(middle(entity, sketch))) }
             return
         }
 
@@ -335,27 +347,22 @@ public struct SketchCanvas: Equatable, Sendable {
         guard used.count > 1 else {
             // From the centre to the rim.
             let c = first.points.first.flatMap(sketch.position).map(camera.screen) ?? a
-            addLine(c, a)
-            add(text, c + (a - c) * 0.6 + Vec2(0, -12))
+            add(text, LabelLayout.along(c, a))
             return
         }
         if used[1].kind == .point || first.kind != .point {
             let b = middle(used[1], sketch)
             switch type {
             case .distanceX:
-                let y = max(a.y, b.y) + 26
-                addLine(Vec2(a.x, y), Vec2(b.x, y))
-                add(text, Vec2((a.x + b.x) / 2, y))
+                let y = layout.middle.y > (a.y + b.y) / 2 ? min(a.y, b.y) : max(a.y, b.y)
+                add(text, layout.beside(Vec2(a.x, y), Vec2(b.x, y), from: a, b, across: Vec2(0, 1)))
             case .distanceY:
-                let x = min(a.x, b.x) - 26
-                addLine(Vec2(x, a.y), Vec2(x, b.y))
-                add(text, Vec2(x, (a.y + b.y) / 2))
-            case .angle: add(text, (a + b) / 2)
+                let x = layout.middle.x >= (a.x + b.x) / 2 ? min(a.x, b.x) : max(a.x, b.x)
+                add(text, layout.beside(Vec2(x, a.y), Vec2(x, b.y), from: a, b, across: Vec2(-1, 0)))
+            case .angle: add(text, [LabelLayout.Option(at: (a + b) / 2)] + LabelLayout.around((a + b) / 2))
             default:
                 let d = b - a
-                let across = length(d) > 0 ? Vec2(d.y, -d.x) / length(d) * 24 : Vec2(0, -24)
-                addLine(a + across, b + across)
-                add(text, (a + b) / 2 + across)
+                add(text, layout.beside(a, b, from: a, b, across: length(d) > 0 ? Vec2(d.y, -d.x) / length(d) : Vec2(0, -1)))
             }
             return
         }
@@ -363,9 +370,7 @@ public struct SketchCanvas: Equatable, Sendable {
         let ends = sketch.vertices(of: used[1]).map(camera.screen)
         let d = ends[1] - ends[0], w = a - ends[0]
         let t = (d.x * w.x + d.y * w.y) / max(d.x * d.x + d.y * d.y, 1e-12)
-        let foot = ends[0] + d * t
-        addLine(a, foot)
-        add(text, (a + foot) / 2)
+        add(text, LabelLayout.along(a, ends[0] + d * t))
     }
 
     private func addPreview(_ sketch: Sketch, _ mode: SketchMode, _ out: inout SketchPicture) {

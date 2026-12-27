@@ -16,6 +16,8 @@ public struct Editor: Sendable {
 
     public internal(set) var selected: String?
     public internal(set) var refused: Problem?
+    /// The edge that was tapped last on the solid, until something else is done.
+    var picked: Document.PickedEdge?
     /// Set while a sketch is open for drawing.
     public internal(set) var mode: SketchMode?
     /// Counts drags, so that each is one step for undo.
@@ -89,6 +91,7 @@ public struct Editor: Sendable {
 
     private mutating func tidyUp() {
         refused = nil
+        picked = nil
         if selectedFeature == nil { selected = nil }
         guard mode != nil else { return }
         mode?.drag = nil
@@ -104,10 +107,12 @@ public struct Editor: Sendable {
     public mutating func select(_ id: String?) {
         history.endMerging()
         if id != selected { refused = nil }
+        picked = nil
         selected = id.flatMap(document.feature)?.id
     }
 
     public mutating func add(_ type: FeatureType) {
+        if type == .round || type == .bevel { return addRim(type, on: selected ?? document.root) }
         var next = document
         selected = next.add(type, source: selected)
         refused = nil
@@ -189,6 +194,7 @@ public struct Editor: Sendable {
             return false
         }
         refused = nil
+        picked = nil
         history.record(next, merging: field.flatMap { field in id.map { .typing($0, field) } })
         return true
     }

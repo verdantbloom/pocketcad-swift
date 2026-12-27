@@ -267,6 +267,21 @@ extension Editor {
         if isDone, let id { mode?.chosen = constraint.type?.isDimension == true ? [id] : [] }
     }
 
+    /// A corner is chosen, by itself or by its two lines.
+    public var hasChosenCorner: Bool { mode.flatMap { sketch?.cornerCurves($0.chosen) } != nil }
+
+    /// Rounds or bevels the chosen corner, and chooses its sizes, to change them next.
+    public mutating func cutCorner(isRound: Bool) {
+        guard let mode, let curves = sketch?.cornerCurves(mode.chosen) else { return }
+        var sizes: [String] = []
+        let isDone = changeSketch { (s) throws(Refusal) in
+            let done = try s.cuttingCorner(curves, isRound: isRound)
+            s = done.sketch
+            sizes = done.sizes
+        }
+        if isDone { self.mode?.chosen = sizes }
+    }
+
     /// A number of the open sketch that can be typed.
     public enum SketchNumber: Hashable, Sendable {
         case x, y, radius, segments, value

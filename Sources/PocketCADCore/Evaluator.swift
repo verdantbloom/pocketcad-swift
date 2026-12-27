@@ -41,15 +41,12 @@ extension Document {
     public func evaluate(
         with kernel: some Kernel, isCancelled: () -> Bool = { false }
     ) throws -> EvaluatedModel {
-        var evaluation = Evaluation(kernel: kernel)
+        var evaluation = Evaluation(kernel: kernel, features: features)
         let needed = reachable()
         for feature in features where needed.contains(feature.id) {
             if isCancelled() { throw CancellationError() }
-            if let sketch = feature.sketch {
-                evaluation.sketches[feature.id] = sketch
-                continue
-            }
-            try evaluation.add(feature)
+            // Pads read their sketch when they need it.
+            if feature.isSolid { try evaluation.add(feature) }
         }
         guard let mesh = evaluation.values[root]?.mesh else {
             throw CADError(.invalid, "The root \"\(root)\" is not a feature in this document.")
@@ -63,10 +60,13 @@ extension Document {
         return EvaluatedModel(mesh: mesh, faces: evaluation.faces, bounds: bounds, volume: volume)
     }
 
-    /// The root and everything it uses. Inputs come first, so one backwards pass finds them all.
+    /// The root and every solid it uses. Inputs come first, so one backwards pass finds them all. A round or bevel is
+    /// built together with those below it and with their prism, so these are only needed when something else uses them.
     private func reachable() -> Set<String> {
         var needed: Set = [root]
-        for feature in features.reversed() where needed.contains(feature.id) { needed.formUnion(feature.inputs) }
+        for feature in features.reversed() where needed.contains(feature.id) && feature.rim == nil {
+            needed.formUnion(feature.inputs)
+        }
         return needed
     }
 }
@@ -82,11 +82,16 @@ private struct Evaluation<K: Kernel> {
     }
 
     let kernel: K
+    let features: [Feature]
+    let places: [String: Int]
     var values: [String: Value] = [:]
-    var sketches: [String: Sketch] = [:]
     var faces: [FaceName] = []
 
-    init(kernel: K) { self.kernel = kernel }
+    init(kernel: K, features: [Feature]) {
+        self.kernel = kernel
+        self.features = features
+        places = Dictionary(features.enumerated().map { ($1.id, $0) }) { first, _ in first }
+    }
 
     mutating func add(_ feature: Feature) throws {
         let value = try value(of: feature)
@@ -106,18 +111,20 @@ private struct Evaluation<K: Kernel> {
             return primitive(feature.id, Tessellator.extrude(points: points, h: h))
         case .sketch: preconditionFailure("a sketch has no solid")
         case .pad(let id, let h, let h2):
-            guard let sketch = sketches[id] else {
-                throw CADError(
-                    .invalid, feature: feature.id, "Feature \"\(feature.id)\" uses \"\(id)\", which is not an earlier sketch.")
-            }
+            let sketch = try sketch(id, of: feature)
             do throws(ProfileFault) {
                 let regions = try sketch.profile().regions()
                 return primitive(feature.id, Tessellator.pad(regions, of: sketch, h: h, h2: h2))
             } catch {
-                throw CADError(
-                    .profile, feature: feature.id,
-                    "Feature \"\(feature.id)\" cannot use the sketch \"\(id)\": \(error.message(names: true)).")
+                throw error.explained(feature.id, id)
             }
+        case .rim:
+            guard let chain = features.chain(to: feature.id, places) else {
+                throw CADError(
+                    .invalid, feature: feature.id, "Feature \"\(feature.id)\" is not on a box, cylinder, extrusion or pad.")
+            }
+            let solid = try features.rimmed(chain, places).solid()
+            return add(solid.mesh, solid.faces)
         case .transform(let id, let translate, let rotate):
             let mesh = try input(id, of: feature).mesh
             return Value(mesh: Tessellator.transform(mesh, translate: translate, rotate: rotate))
@@ -137,11 +144,23 @@ private struct Evaluation<K: Kernel> {
         }
     }
 
+    private func sketch(_ id: String, of pad: Feature) throws -> Sketch {
+        guard let i = places[id], let j = places[pad.id], i < j, let sketch = features[i].sketch else {
+            throw CADError(
+                .invalid, feature: pad.id, "Feature \"\(pad.id)\" uses \"\(id)\", which is not an earlier sketch.")
+        }
+        return sketch
+    }
+
     private mutating func primitive(_ id: String, _ solid: Tessellator.Solid) -> Value {
-        var mesh = solid.mesh
+        add(solid.mesh, solid.faces.map { FaceName(feature: id, face: $0) })
+    }
+
+    private mutating func add(_ mesh: Mesh, _ names: [FaceName]) -> Value {
+        var mesh = mesh
         let first = UInt32(faces.count)
         for i in mesh.faces.indices { mesh.faces[i] += first }
-        faces += solid.faces.map { FaceName(feature: id, face: $0) }
+        faces += names
         return Value(mesh: mesh)
     }
 
@@ -161,5 +180,51 @@ private struct Evaluation<K: Kernel> {
         let solid = try kernel.solid(from: value.mesh)
         values[id]?.solid = solid
         return solid
+    }
+}
+
+extension ProfileFault {
+    fileprivate func explained(_ pad: String, _ sketch: String) -> CADError {
+        CADError(.profile, feature: pad, "Feature \"\(pad)\" cannot use the sketch \"\(sketch)\": \(message(names: true)).")
+    }
+}
+
+/// A prism and the rounds and bevels on it, the first one first.
+struct RimChain {
+    let prism: Feature
+    let rims: [Feature]
+
+    /// The last one, whose solid has them all.
+    var tail: Feature { rims.last ?? prism }
+}
+
+extension [Feature] {
+    /// What `id` is made of when it is a prism, round or bevel. `places` says where each id is.
+    func chain(to id: String, _ places: [String: Int]) -> RimChain? {
+        guard var i = places[id] else { return nil }
+        var rims: [Feature] = []
+        while let rim = self[i].rim {
+            rims.append(self[i])
+            guard let next = places[rim.input], next < i else { return nil }
+            i = next
+        }
+        return PrismState(self[i]).map { _ in RimChain(prism: self[i], rims: rims.reversed()) }
+    }
+
+    /// The outline of a prism.
+    func outline(of prism: Feature, _ places: [String: Int]) throws(CADError) -> PrismOutline {
+        var sketch: Sketch? = nil
+        if case .pad(let id, _, _) = prism.kind { sketch = places[id].flatMap { self[$0].sketch } }
+        do throws(ProfileFault) {
+            return try PrismOutline(prism, sketch: sketch)
+        } catch {
+            throw error.explained(prism.id, prism.inputs.first ?? "")
+        }
+    }
+
+    /// Checks that everything fits.
+    func rimmed(_ chain: RimChain, _ places: [String: Int]) throws(CADError) -> RimmedPrism {
+        try RimmedPrism(
+            chain.prism.id, try outline(of: chain.prism, places), chain.rims.map { ($0.id, $0.rim!) })
     }
 }
