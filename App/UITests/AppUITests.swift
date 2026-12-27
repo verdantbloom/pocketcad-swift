@@ -12,7 +12,7 @@ final class AppUITests: XCTestCase {
 
     private func launch(_ arguments: String...) {
         // No test may reach the real feedback service.
-        app.launchArguments = arguments + ["-feedbackPort", "1"]
+        app.launchArguments = ["-fresh", "YES", "-feedbackPort", "1"] + arguments
         app.launch()
     }
 
@@ -59,7 +59,9 @@ final class AppUITests: XCTestCase {
     func testOpensAnotherSample() {
         launch()
         XCTAssertTrue(app.navigationBars["Wall bracket"].waitForExistence(timeout: 30))
-        app.buttons["Open"].tap()
+        app.buttons["File"].tap()
+        app.buttons["Samples"].tap()
+        XCTAssertTrue(app.buttons["Rounded cube"].waitForExistence(timeout: 10))
         app.buttons["Rounded cube"].tap()
         XCTAssertTrue(app.navigationBars["Rounded cube with cross holes"].waitForExistence(timeout: 30))
         keepScreenshot("5-cube")

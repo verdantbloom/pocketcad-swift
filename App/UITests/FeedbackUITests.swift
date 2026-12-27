@@ -22,7 +22,7 @@ final class FeedbackUITests: XCTestCase {
     }
 
     private func openForm() {
-        app.buttons["Open"].tap()
+        app.buttons["File"].tap()
         app.buttons["Send feedback"].tap()
         XCTAssertTrue(element("feedback-text").waitForExistence(timeout: 30))
     }
@@ -146,6 +146,42 @@ final class FeedbackUITests: XCTestCase {
         XCTAssertFalse(body.contains("Secret"), body)
         let state = try XCTUnwrap(request.json["state"] as? [String: Any])
         XCTAssertTrue((state["error"] as? String)?.contains("…") == true, body)
+    }
+
+    /// Names of the document and of its features must stay out of the words and out of the picture.
+    func testNamesInTheListAndInItsErrorsStayHere() throws {
+        let server = try StandInServer()
+        defer { server.stop() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Secretfile.pcad")
+        let far = #"{"id":"secret-b","type":"transform","input":"secret-a","translate":[90,0,0],"rotate":[0,0,0]}"#
+        let text = #"{"format":"pocketcad","version":1,"name":"Secret name","features":"#
+            + #"[{"id":"secret-a","type":"box","x":20,"y":20,"z":20},\#(far),"#
+            + #"{"id":"secret-c","type":"intersect","inputs":["secret-a","secret-b"]}],"root":"secret-c"}"#
+        try Data(text.utf8).write(to: file)
+        launch(port: server.port, "-open", file.path)
+        XCTAssertTrue(element("problem").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("problem").label.contains("secret-c"))
+        // Once with the list, and once with the feature that uses the others.
+        for (words, name) in [("The list", "40-feedback-list-picture"), ("The feature", "41-feedback-feature-picture")] {
+            openForm()
+            type(words)
+            element("feedback-send").tap()
+            XCTAssertTrue(app.staticTexts["Thank you! Sent."].waitForExistence(timeout: 30))
+            let request = try XCTUnwrap(server.request(withText: words))
+            XCTAssertFalse(String(decoding: request.body, as: UTF8.self).lowercased().contains("secret"))
+            let state = try XCTUnwrap(request.json["state"] as? [String: Any])
+            XCTAssertEqual(state["features"] as? Int, 3)
+            XCTAssertTrue((state["error"] as? String)?.contains("is empty") == true)
+            let image = try XCTUnwrap(request.json["image"] as? String)
+            let jpeg = try XCTUnwrap(Data(base64Encoded: String(image.split(separator: ",")[1])))
+            // For somebody to read: no name may be in it.
+            keep(XCTAttachment(data: jpeg, uniformTypeIdentifier: "public.jpeg"), name)
+            app.buttons["OK"].tap()
+            XCTAssertTrue(element("feedback-thanks").waitForNonExistence(timeout: 10))
+            element("see-why").tap()
+            XCTAssertTrue(element("selected").waitForExistence(timeout: 10))
+            XCTAssertEqual(element("selected").label, "secret-c", "the name comes back")
+        }
     }
 
     func testAPictureOfAnErrorHidesTheFileName() throws {
