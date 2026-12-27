@@ -72,7 +72,7 @@ private func plain(_ json: JSON) -> JSON {
     @Test(arguments: [
         ("[]", "not a pocketcad document"),
         (#"{"format":"pocketcad","version":"1"}"#, "no valid \"version\""),
-        (#"{"format":"pocketcad","version":2,"features":[],"root":"a"}"#, "Version 2 is not supported"),
+        (#"{"format":"pocketcad","version":3,"features":[],"root":"a"}"#, "Version 3 is not supported"),
         (#"{"format":"pocketcad","version":1,"root":"a"}"#, "no \"features\" list"),
         (document("1", root: "a"), "Feature number 1 is not an object"),
         (document(#"{"type":"box"}"#, root: "a"), "Feature number 1 has no \"id\""),

@@ -64,20 +64,25 @@ enum Tool {
         return .object(out)
     }
 
-    /// Without a folder: the shared fixtures if they are there, otherwise this repository's own.
+    /// Without a folder: all shared fixtures if they are there, otherwise this repository's own.
     private static func conformance(_ folder: URL?) throws {
         let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let shared = Conformance.sharedFixtures(package: here)
         let own = here.appendingPathComponent("Fixtures")
-        let run = try Conformance(
-            directory: folder ?? (FileManager.default.fileExists(atPath: shared.path) ? shared : own),
-            kernel: ManifoldKernel())
+        let isShared = FileManager.default.fileExists(atPath: shared.path)
+        let folders = folder.map { [$0] } ?? (isShared ? [shared] + Conformance.version2(besides: shared) : [own])
+        // Every folder reports before the exit code says whether all passed.
+        if try !folders.map(conformance(in:)).allSatisfy({ $0 }) { exit(1) }
+    }
+
+    private static func conformance(in folder: URL) throws -> Bool {
+        let run = try Conformance(directory: folder, kernel: ManifoldKernel())
         for result in run.results {
             let time = String(format: "%7.1f ms", result.seconds * 1000)
             let reason = result.failure.map { ": \($0)" } ?? ""
             print("\(result.failure == nil ? "pass" : "FAIL") \(time)  \(result.name)\(reason)")
         }
-        print("\(run.results.count - run.failures.count) of \(run.results.count) passed")
-        if !run.passed { exit(1) }
+        print("\(run.results.count - run.failures.count) of \(run.results.count) passed in \(folder.lastPathComponent)")
+        return run.passed
     }
 }

@@ -46,6 +46,14 @@ public struct Mesh: Equatable, Sendable {
         return sum / 6
     }
 
+    /// In square millimetres.
+    public var area: Double {
+        triangles.reduce(0) { sum, t in
+            let (a, b, c) = corners(t)
+            return sum + (b - a).cross(c - a).length / 2
+        }
+    }
+
     /// True when every directed edge appears once and its opposite appears once.
     public var isClosed: Bool {
         var edges: [UInt64] = []

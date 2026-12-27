@@ -38,10 +38,70 @@ enum Polygon {
 
     /// Ear clipping of a counter-clockwise simple polygon into `n - 2` triangles. Points in the middle of
     /// a straight edge are kept, because the side walls use them too.
-    static func triangulate(_ p: [Vec2]) -> [SIMD3<Int>] {
-        var left = Array(p.indices)
+    static func triangulate(_ p: [Vec2]) -> [SIMD3<Int>] { clipEars(p, Array(p.indices)) }
+
+    /// The same for a counter-clockwise outline with clockwise holes that touch nothing. The numbers in the triangles
+    /// count the points of the outline first, and then those of the holes in their order.
+    static func triangulate(_ outer: [Vec2], holes: [[Vec2]]) -> [SIMD3<Int>] {
+        let p = outer + holes.flatMap { $0 }
+        var ring = Array(outer.indices)
+        var cuts: [(Vec2, Vec2)] = []
+        var waiting: [[Int]] = []
+        var first = outer.count
+        for hole in holes {
+            waiting.append(Array(first..<(first + hole.count)))
+            first += hole.count
+        }
+        let loops = [ring] + waiting
+        // The hole that reaches furthest to the right can always be joined to what is around it.
+        waiting.sort { a, b in a.map { p[$0].x }.max()! > b.map { p[$0].x }.max()! }
+
+        /// Nothing lies between p[i] and p[j].
+        func sees(_ i: Int, _ j: Int) -> Bool {
+            let a = p[i], b = p[j]
+            for loop in loops {
+                var c = loop[loop.count - 1]
+                for d in loop {
+                    // Edges that end in i or j may only do so there.
+                    let isShared = c == i || c == j || d == i || d == j
+                    if isShared {
+                        let far = c == i || c == j ? d : c
+                        if far != i && far != j && turn(a, b, p[far]) == 0 && isBetween(a, p[far], b) { return false }
+                        if (c == i && d == j) || (c == j && d == i) { return false }
+                    } else if touch(a, b, p[c], p[d]) {
+                        return false
+                    }
+                    c = d
+                }
+            }
+            // Cuts end in points of the loops. Two of them may meet there, but not cross.
+            return !cuts.contains { c, d in c != a && c != b && d != a && d != b && touch(a, b, c, d) }
+        }
+        /// The way from ring[k] to `q` starts inside the ring.
+        func opens(_ k: Int, to q: Vec2) -> Bool {
+            let n = ring.count
+            let before = p[ring[(k + n - 1) % n]], here = p[ring[k]], after = p[ring[(k + 1) % n]]
+            let isLeftOfFirst = turn(before, here, q) > 0, isLeftOfSecond = turn(here, after, q) > 0
+            return turn(before, here, after) > 0 ? isLeftOfFirst && isLeftOfSecond : isLeftOfFirst || isLeftOfSecond
+        }
+
+        for hole in waiting {
+            let start = hole.indices.max { (p[hole[$0]].x, p[hole[$0]].y) < (p[hole[$1]].x, p[hole[$1]].y) }!
+            let q = p[hole[start]]
+            let nearest = ring.indices.sorted { distance(p[ring[$0]], q) < distance(p[ring[$1]], q) }
+            guard let k = nearest.first(where: { opens($0, to: q) && sees(hole[start], ring[$0]) }) else {
+                preconditionFailure("no way to a hole: the outlines were not checked")
+            }
+            cuts.append((q, p[ring[k]]))
+            ring.insert(contentsOf: hole[start...] + hole[...start] + [ring[k]], at: k + 1)
+        }
+        return clipEars(p, ring)
+    }
+
+    private static func clipEars(_ p: [Vec2], _ ring: [Int]) -> [SIMD3<Int>] {
+        var left = ring
         var out: [SIMD3<Int>] = []
-        out.reserveCapacity(p.count - 2)
+        out.reserveCapacity(ring.count - 2)
         while left.count > 3 {
             let m = left.count
             guard let ear = left.indices.first(where: { isEar(p, left, $0) }) else {
@@ -62,7 +122,7 @@ enum Polygon {
         let y = min(a.y, b.y, c.y)...max(a.y, b.y, c.y)
         return !left.contains { k in
             let q = p[k]
-            return x.contains(q.x) && y.contains(q.y) && k != ia && k != ib && k != ic
+            return x.contains(q.x) && y.contains(q.y) && k != ia && k != ib && k != ic && q != a && q != b && q != c
                 && turn(a, b, q) >= 0 && turn(b, c, q) >= 0 && turn(c, a, q) >= 0
         }
     }

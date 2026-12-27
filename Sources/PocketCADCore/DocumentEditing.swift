@@ -20,21 +20,28 @@ extension Document {
 
     // MARK: Adding
 
-    /// Adds a feature with usual sizes at the end and makes it the result. `source` is what a transform moves.
+    /// Adds a feature with usual sizes at the end and makes it the result. `source` is what a transform moves. A pad
+    /// takes the newest sketch; without one nothing is added. A sketch is no solid, so it never is the result.
     @discardableResult
-    public mutating func add(_ type: FeatureType, source: String? = nil) -> String {
-        let used = Set(features.map(\.id))
-        let id = (1...).lazy.map { "\(type.rawValue)\($0)" }.first { !used.contains($0) }!
-        features.append(Feature(id: id, kind: starting(type, source: source ?? root)))
-        root = id
+    public mutating func add(_ type: FeatureType, source: String? = nil) -> String? {
+        let solid = source.flatMap(feature).flatMap { $0.isSolid ? $0.id : nil } ?? root
+        guard let kind = starting(type, source: solid) else { return nil }
+        let id = freeID(type.rawValue)
+        features.append(Feature(id: id, kind: kind))
+        if type != .sketch { root = id }
         return id
     }
 
-    private func starting(_ type: FeatureType, source: String) -> Feature.Kind {
-        /// The two newest features that nothing uses yet.
+    private func freeID(_ word: String) -> String {
+        let used = Set(features.map(\.id))
+        return (1...).lazy.map { "\(word)\($0)" }.first { !used.contains($0) }!
+    }
+
+    private func starting(_ type: FeatureType, source: String) -> Feature.Kind? {
+        /// The two newest solids that nothing uses yet.
         func open() -> [String] {
             let used = Set(features.flatMap(\.inputs))
-            return features.map(\.id).filter { !used.contains($0) }.suffix(2)
+            return features.filter { $0.isSolid && !used.contains($0.id) }.map(\.id).suffix(2)
         }
         switch type {
         case .box: return .box(x: 20, y: 20, z: 20)
@@ -43,11 +50,73 @@ extension Document {
         case .extrude:
             let points = [Vec2(0, 0), Vec2(30, 0), Vec2(30, 10), Vec2(10, 10), Vec2(10, 20), Vec2(0, 20)]
             return .extrude(points: points, h: 10)
+        case .sketch: return .sketch(.starting(on: .xy))
+        case .pad: return features.last { !$0.isSolid }.map { .pad(sketch: $0.id, h: 10, h2: 0) }
         case .transform: return .transform(input: source, translate: .zero, rotate: .zero)
         case .union: return .boolean(.union, inputs: open())
         case .subtract: return .boolean(.subtract, inputs: open())
         case .intersect: return .boolean(.intersect, inputs: open())
         }
+    }
+
+    // MARK: Sketches
+
+    /// Adds a sketch at the end. It is empty except for a fixed point at (0, 0).
+    public mutating func addSketch(on plane: SketchPlane) -> String {
+        let id = freeID("sketch")
+        features.append(Feature(id: id, kind: .sketch(.starting(on: plane))))
+        return id
+    }
+
+    public mutating func setSketch(_ sketch: Sketch, of id: String) throws(Refusal) {
+        guard let at = index(of: id), !features[at].isSolid else { throw missing(id) }
+        features[at].kind = .sketch(sketch)
+    }
+
+    /// Fills a sketch and makes that the result.
+    public mutating func addPad(of sketch: String) throws(Refusal) -> String {
+        guard feature(sketch)?.isSolid == false else { throw missing(sketch) }
+        let id = freeID("pad")
+        features.append(Feature(id: id, kind: .pad(sketch: sketch, h: 10, h2: 0)))
+        root = id
+        return id
+    }
+
+    /// Cuts a sketch out of the result: a pad and a subtraction in one step. It cuts 5 mm into the side where there is
+    /// more of the solid with these `bounds`, and 1 mm past the sketch on the other side, so that no skin is left.
+    public mutating func addPocket(of sketch: String, bounds: Bounds?) throws(Refusal) -> String {
+        guard let drawing = feature(sketch)?.sketch else { throw missing(sketch) }
+        var goesUp = false
+        if let bounds {
+            let a = drawing.plane.local(bounds.min).height, b = drawing.plane.local(bounds.max).height
+            goesUp = max(a, b) - drawing.offset > drawing.offset - min(a, b)
+        }
+        let tool = freeID("pad")
+        features.append(Feature(id: tool, kind: .pad(sketch: sketch, h: goesUp ? 5 : 1, h2: goesUp ? 1 : 5)))
+        let id = freeID("pocket")
+        features.append(Feature(id: id, kind: .boolean(.subtract, inputs: [root, tool])))
+        root = id
+        return id
+    }
+
+    /// The pad that this subtraction cuts away, when it is a pocket: a base, and one pad that nothing else uses.
+    public func pocketTool(of id: String) -> Feature? {
+        guard case .boolean(.subtract, let inputs)? = feature(id)?.kind, inputs.count == 2,
+            let tool = feature(inputs[1]), tool.type == .pad, users(of: tool.id).count == 1
+        else { return nil }
+        return tool
+    }
+
+    /// Makes a pad go the other way.
+    public mutating func flip(_ id: String) throws(Refusal) {
+        guard let at = index(of: id), case .pad(let sketch, let h, let h2) = features[at].kind else { throw missing(id) }
+        features[at].kind = .pad(sketch: sketch, h: h2, h2: h)
+    }
+
+    public mutating func setPlane(_ plane: SketchPlane, of id: String) throws(Refusal) {
+        guard var sketch = feature(id)?.sketch else { throw missing(id) }
+        sketch.plane = plane
+        try setSketch(sketch, of: id)
     }
 
     // MARK: Order and names
@@ -80,7 +149,8 @@ extension Document {
     }
 
     public mutating func setRoot(_ id: String) throws(Refusal) {
-        guard index(of: id) != nil else { throw missing(id) }
+        guard let feature = feature(id) else { throw missing(id) }
+        if !feature.isSolid { throw Refusal("\"\(id)\" is a sketch. Only a solid can be the result.") }
         root = id
     }
 
@@ -109,7 +179,8 @@ extension Document {
     /// What `id` could use besides what it uses now: only features above it.
     public func freeInputs(of id: String) -> [String] {
         guard let at = index(of: id) else { return [] }
-        return features[..<at].map(\.id).filter { !features[at].inputs.contains($0) }
+        let needsSketch = features[at].type == .pad
+        return features[..<at].filter { $0.isSolid != needsSketch && !features[at].inputs.contains($0.id) }.map(\.id)
     }
 
     /// Replaces an input. One that is in the list already changes places with it.
@@ -143,6 +214,10 @@ extension Document {
     private func checkInput(_ new: String, for at: Int) throws(Refusal) {
         guard let place = index(of: new) else { throw missing(new) }
         if place >= at { throw Refusal("\"\(features[at].id)\" can only use features above it in the list.") }
+        let needsSketch = features[at].type == .pad
+        if features[place].isSolid == needsSketch {
+            throw Refusal(needsSketch ? "A pad needs a sketch." : "\"\(new)\" is a sketch and not a solid.")
+        }
     }
 
     private func missing(_ id: String) -> Refusal { Refusal("There is no feature \"\(id)\".") }
@@ -159,8 +234,15 @@ extension Document {
     /// - a boolean loses the input, unless it was its base or its only one;
     /// - what used a transform or the base boolean gets the input of that instead;
     /// - anything else goes as well.
+    ///
+    /// The pad that a pocket cuts away goes together with the pocket, as it came.
     public func deleting(_ id: String) throws(Refusal) -> Deletion {
         guard index(of: id) != nil else { throw missing(id) }
+        if let tool = pocketTool(of: id), let rest = try? removing(id) { return try rest.document.removing(tool.id) }
+        return try removing(id)
+    }
+
+    private func removing(_ id: String) throws(Refusal) -> Deletion {
         var left: [Feature] = []
         /// What takes the place of each deleted feature, if anything does.
         var heirs: [String: String?] = [:]
@@ -168,7 +250,8 @@ extension Document {
             func isGone(_ input: String) -> Bool { heirs.index(forKey: input) != nil }
             func heir(of input: String) -> String? { isGone(input) ? heirs[input]! : input }
             if feature.id == id {
-                heirs.updateValue(feature.inputs.first, forKey: id)
+                // A sketch cannot stand in for its pad.
+                heirs.updateValue(feature.type == .pad ? nil : feature.inputs.first, forKey: id)
                 continue
             }
             if !feature.inputs.contains(where: isGone) {
@@ -193,8 +276,8 @@ extension Document {
                 left.append(feature)
             }
         }
-        guard let last = left.last else {
-            throw Refusal("\"\(id)\" cannot be deleted, because no other feature would be left.")
+        guard let last = left.last(where: \.isSolid) else {
+            throw Refusal("\"\(id)\" cannot be deleted, because no other solid would be left.")
         }
         var document = self
         document.features = left

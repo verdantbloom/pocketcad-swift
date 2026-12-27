@@ -23,14 +23,31 @@ private struct Reader {
     var earlier: Set<String> = []
     /// Ids of all features, to tell a later input from a missing one.
     var all: Set<String> = []
+    /// Ids of the features so far that are sketches, including broken ones.
+    var sketches: Set<String> = []
+    var isVersion2 = false
+    var allowsSketches = false
 
     mutating func document(_ json: JSON) -> Document? {
         guard case .object(let top) = json, top["format"]?.string == "pocketcad" else {
             return fail("This is not a pocketcad document (its \"format\" is not \"pocketcad\").")
         }
         guard let version = top["version"]?.double else { return fail("The document has no valid \"version\".") }
-        guard version == 1 else {
-            return fail("Version \(shown(top["version"])) is not supported. This app reads version 1.")
+        guard version == 1 || version == 2 else {
+            return fail("Version \(shown(top["version"])) is not supported. This app reads versions 1 and 2.")
+        }
+        isVersion2 = version == 2
+        // Before anything else is judged: a newer file may hold things that would look like mistakes.
+        if isVersion2, let requires = top["requires"] {
+            guard case .array(let list) = requires, !list.contains(where: { $0.string == nil }) else {
+                return fail("The document needs \"requires\" to be a list of names.")
+            }
+            let names = list.compactMap(\.string)
+            if let missing = names.first(where: { $0 != "sketch" }) {
+                problems.append(CADError(.unsupported, "This file needs \(quoted(missing)), which this app cannot do yet."))
+                return nil
+            }
+            allowsSketches = !names.isEmpty
         }
         guard case .array(let list)? = top["features"] else {
             return fail("The document has no \"features\" list.")
@@ -48,10 +65,13 @@ private struct Reader {
         guard isID(root), earlier.contains(root) else {
             return fail("The root \(shown(top["root"])) is not a feature in this document.")
         }
+        if sketches.contains(root) { return fail("The root \(shown(top["root"])) is a sketch, not a solid.") }
         // A name that is not text is kept with the unknown members, so saving does not lose it.
         let name = top["name"]?.string
         var known: Set = ["format", "version", "features", "root"]
         if name != nil { known.insert("name") }
+        // Written again when the document needs it.
+        if isVersion2 { known.insert("requires") }
         return Document(name: name, features: features, root: root, extra: top.without(known))
     }
 
@@ -69,7 +89,14 @@ private struct Reader {
         }
         defer { earlier.insert(id) }
 
-        var fields = Fields(id: id, object: o, earlier: earlier, all: all)
+        if isVersion2, let type = o["type"]?.string, type == "sketch" || type == "pad" {
+            if type == "sketch" { sketches.insert(id) }
+            if !allowsSketches {
+                return fail(
+                    feature: id, "Feature \"\(id)\" is a \(type), but \"requires\" does not list \"sketch\".")
+            }
+        }
+        var fields = Fields(id: id, object: o, earlier: earlier, all: all, sketches: sketches, isVersion2: isVersion2)
         let kind = fields.kind()
         problems += fields.problems
         guard let kind, fields.problems.isEmpty else { return nil }
@@ -88,14 +115,20 @@ private struct Fields {
     let object: JSONObject
     let earlier: Set<String>
     let all: Set<String>
+    let sketches: Set<String>
+    let isVersion2: Bool
     var known: Set = ["id", "type"]
     var problems: [CADError] = []
 
-    init(id: String, object: JSONObject, earlier: Set<String>, all: Set<String>) {
+    init(
+        id: String, object: JSONObject, earlier: Set<String>, all: Set<String>, sketches: Set<String>, isVersion2: Bool
+    ) {
         self.id = id
         self.object = object
         self.earlier = earlier
         self.all = all
+        self.sketches = sketches
+        self.isVersion2 = isVersion2
     }
 
     mutating func kind() -> Feature.Kind? {
@@ -122,6 +155,17 @@ private struct Fields {
             let source = input(), translate = vector("translate"), rotate = vector("rotate")
             guard let source, let translate, let rotate else { return nil }
             return .transform(input: source, translate: translate, rotate: rotate)
+        case "sketch" where isVersion2:
+            var reader = SketchReader()
+            let sketch = reader.sketch(object)
+            known.formUnion(SketchReader.known)
+            problems += reader.problems.map { CADError(.invalid, feature: id, "Feature \"\(id)\" \($0).") }
+            return sketch.map { .sketch($0) }
+        case "pad" where isVersion2:
+            let source = field("sketch"), h = height("h"), h2 = object["h2"] == nil ? 0 : height("h2")
+            guard let source, let sketch = reference(source, toSketch: true), let h, let h2 else { return nil }
+            if !(h + h2 > 0) { return fail("needs \"h\" or \"h2\" to be greater than 0") }
+            return .pad(sketch: sketch, h: h, h2: h2)
         default:
             guard let operation = BooleanOperation(rawValue: type) else {
                 return fail("has the unknown type \(shown(object["type"]))")
@@ -149,6 +193,11 @@ private struct Fields {
     private mutating func size(_ name: String) -> Double? {
         guard let json = field(name), let value = finite(json, name) else { return nil }
         return value > 0 ? value : fail("needs \"\(name)\" to be greater than 0, but it is \(shown(json))")
+    }
+
+    private mutating func height(_ name: String) -> Double? {
+        guard let json = field(name), let value = finite(json, name) else { return nil }
+        return value >= 0 ? value : fail("needs \"\(name)\" not to be negative, but it is \(shown(json))")
     }
 
     private mutating func segments() -> Int? {
@@ -186,10 +235,13 @@ private struct Fields {
         return ids
     }
 
-    private mutating func reference(_ json: JSON) -> String? {
+    private mutating func reference(_ json: JSON, toSketch: Bool = false) -> String? {
         guard let id = json.string else { return fail("has an input that is not a feature id") }
         if isID(id) {
-            if earlier.contains(id) { return id }
+            if earlier.contains(id) {
+                if sketches.contains(id) == toSketch { return id }
+                return fail("uses \"\(id)\", which is \(toSketch ? "not a sketch" : "a sketch and not a solid")")
+            }
             if id == self.id { return fail("uses itself as an input") }
             if all.contains(id) { return fail("uses the input \"\(id)\", which comes later in the list") }
         }
@@ -217,13 +269,13 @@ private func isID(_ s: String) -> Bool { Feature.isID(s) }
 
 /// A text from the document, for use in a message. Its own quotes become single ones, so that the double quotes of a
 /// message always enclose names. The feedback form relies on that to leave them out.
-private func quoted(_ text: String) -> String {
+func quoted(_ text: String) -> String {
     let short = text.count > 40 ? text.prefix(37) + "…" : text
     return "\"" + String(short.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 }) + "\""
 }
 
 /// A value from the file, short enough for a message.
-private func shown(_ json: JSON?) -> String {
+func shown(_ json: JSON?) -> String {
     switch json {
     case nil: return "missing"
     case .array?: return "a list"

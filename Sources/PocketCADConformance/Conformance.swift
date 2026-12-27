@@ -2,7 +2,7 @@ import Foundation
 import PocketCADCore
 
 /// Runs conformance fixtures: `<name>.pcad` against `<name>.expected.json`, and the same in the `invalid`
-/// folder. Used by the command line tool, the tests, and the tests in the iOS Simulator.
+/// folder. Any other `<name>.json` is a case for the sketch solver. Used by the command line tool, the tests, and the tests in the iOS Simulator.
 public struct Conformance: Sendable {
     public struct Result: Sendable {
         public let name: String
@@ -24,8 +24,10 @@ public struct Conformance: Sendable {
             if !folder.isEmpty && !FileManager.default.fileExists(atPath: url.path) { continue }
             for file in try FileManager.default.contentsOfDirectory(atPath: url.path) {
                 // Either half counts, so a fixture with a missing half fails instead of vanishing.
-                for ending in [".pcad", ".expected.json"] where file.hasSuffix(ending) {
+                if let ending = [".pcad", ".expected.json"].first(where: file.hasSuffix) {
                     names.insert(folder + file.dropLast(ending.count))
+                } else if file.hasSuffix(".json") {
+                    names.insert(folder + file)
                 }
             }
         }
@@ -33,7 +35,10 @@ public struct Conformance: Sendable {
             var failure: String?
             let time = ContinuousClock().measure {
                 do {
-                    failure = try Conformance.check(name, in: directory, kernel)
+                    failure =
+                        name.hasSuffix(".json")
+                        ? try Conformance.checkSolver(directory.appendingPathComponent(name))
+                        : try Conformance.check(name, in: directory, kernel)
                 } catch {
                     failure = "\(error)"
                 }
@@ -69,6 +74,10 @@ public struct Conformance: Sendable {
         if !(abs(model.volume - volume) <= 1e-3 * abs(volume)) {
             return "volume \(model.volume), expected \(volume)"
         }
+        // Only version 2 fixtures say how large the surface is.
+        if let area = expected["area"]?.double, !(abs(model.mesh.area - area) <= 1e-3 * area) {
+            return "surface \(model.mesh.area), expected \(area)"
+        }
         let bounds = model.bounds
         let tolerance = 1e-3 * (hi - lo).length
         for i in 0..<3 {
@@ -84,6 +93,11 @@ public struct Conformance: Sendable {
             let x = c[0].double, let y = c[1].double, let z = c[2].double
         else { return nil }
         return Vec3(x, y, z)
+    }
+
+    /// The folder with the version 2 documents and the one with solver cases, next to that with the version 1 documents.
+    public static func version2(besides fixtures: URL) -> [URL] {
+        ["cad-v2", "cad-v2-solve"].map { fixtures.deletingLastPathComponent().appendingPathComponent($0) }
     }
 
     /// `POCKETCAD_FIXTURES` if it is set, else the fixtures of the pocketcad repository around `package`.

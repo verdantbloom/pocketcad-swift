@@ -2,6 +2,10 @@
 public struct CADError: Error, Equatable, Sendable, CustomStringConvertible {
     public enum Code: String, Sendable {
         case invalid = "E_INVALID"
+        /// The file needs something that this app cannot do.
+        case unsupported = "E_UNSUPPORTED"
+        /// The curves of a sketch do not make a clean outline.
+        case profile = "E_PROFILE"
         case emptyResult = "E_EMPTY_RESULT"
         case kernel = "E_KERNEL"
     }

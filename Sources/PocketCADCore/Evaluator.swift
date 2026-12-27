@@ -45,6 +45,10 @@ extension Document {
         let needed = reachable()
         for feature in features where needed.contains(feature.id) {
             if isCancelled() { throw CancellationError() }
+            if let sketch = feature.sketch {
+                evaluation.sketches[feature.id] = sketch
+                continue
+            }
             try evaluation.add(feature)
         }
         guard let mesh = evaluation.values[root]?.mesh else {
@@ -79,6 +83,7 @@ private struct Evaluation<K: Kernel> {
 
     let kernel: K
     var values: [String: Value] = [:]
+    var sketches: [String: Sketch] = [:]
     var faces: [FaceName] = []
 
     init(kernel: K) { self.kernel = kernel }
@@ -99,6 +104,20 @@ private struct Evaluation<K: Kernel> {
             return primitive(feature.id, Tessellator.sphere(r: r, segments: segments))
         case .extrude(let points, let h):
             return primitive(feature.id, Tessellator.extrude(points: points, h: h))
+        case .sketch: preconditionFailure("a sketch has no solid")
+        case .pad(let id, let h, let h2):
+            guard let sketch = sketches[id] else {
+                throw CADError(
+                    .invalid, feature: feature.id, "Feature \"\(feature.id)\" uses \"\(id)\", which is not an earlier sketch.")
+            }
+            do throws(ProfileFault) {
+                let regions = try sketch.profile().regions()
+                return primitive(feature.id, Tessellator.pad(regions, of: sketch, h: h, h2: h2))
+            } catch {
+                throw CADError(
+                    .profile, feature: feature.id,
+                    "Feature \"\(feature.id)\" cannot use the sketch \"\(id)\": \(error.message(names: true)).")
+            }
         case .transform(let id, let translate, let rotate):
             let mesh = try input(id, of: feature).mesh
             return Value(mesh: Tessellator.transform(mesh, translate: translate, rotate: rotate))

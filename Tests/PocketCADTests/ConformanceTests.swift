@@ -42,6 +42,16 @@ func isClose(_ a: Vec3, _ b: Vec3, within: Double = 1e-9) -> Bool { (a - b).leng
         print("shared fixtures: \(run.results.count - run.failures.count) of \(run.results.count) passed")
     }
 
+    @Test func sharedVersion2FixturesPass() throws {
+        let folders = Conformance.version2(besides: sharedFixtures)
+        for (folder, least) in zip(folders, [89, 34]) {
+            let run = try Conformance(directory: folder, kernel: ManifoldKernel())
+            for failure in run.failures { Issue.record("\(failure.name): \(failure.failure!)") }
+            #expect(run.results.count >= least)
+            print("\(folder.lastPathComponent): \(run.results.count - run.failures.count) of \(run.results.count) passed")
+        }
+    }
+
     @Test func ownFixturesPass() throws {
         let run = try Conformance(directory: ownFixtures, kernel: ManifoldKernel())
         for failure in run.failures { Issue.record("\(failure.name): \(failure.failure!)") }

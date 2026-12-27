@@ -1,6 +1,6 @@
 /// The kinds of feature of the shared format, in the order in which the app offers them.
 public enum FeatureType: String, CaseIterable, Sendable {
-    case box, cylinder, sphere, extrude, transform, union, subtract, intersect
+    case box, cylinder, sphere, extrude, sketch, pad, transform, union, subtract, intersect
 }
 
 public enum Axis: Int, CaseIterable, Sendable {
@@ -13,6 +13,8 @@ public enum Axis: Int, CaseIterable, Sendable {
 public enum NumberField: Hashable, Sendable {
     case size(Axis)
     case radius, height, segments
+    /// How far a pad reaches below the plane of its sketch, and where that plane is.
+    case heightBelow, offset
     case translate(Axis), rotate(Axis)
     /// Points of an extrusion are counted from 0. They have no Z.
     case point(Int, Axis)
@@ -22,6 +24,8 @@ public enum NumberField: Hashable, Sendable {
         case .size(let axis): "Size \(axis.name)"
         case .radius: "Radius"
         case .height: "Height"
+        case .heightBelow: "Height below"
+        case .offset: "Offset"
         case .segments: "Segments"
         case .translate(let axis): "Move \(axis.name)"
         case .rotate(let axis): "Turn \(axis.name)"
@@ -44,7 +48,13 @@ public enum NumberField: Hashable, Sendable {
 public struct Refusal: Error, Equatable, Sendable {
     public let message: String
 
-    init(_ message: String) { self.message = message }
+    /// Constraints of the sketch that stand in the way.
+    public let constraints: [String]
+
+    init(_ message: String, constraints: [String] = []) {
+        self.message = message
+        self.constraints = constraints
+    }
 }
 
 extension Feature {
@@ -58,6 +68,8 @@ extension Feature {
         case .boolean(.union, _): .union
         case .boolean(.subtract, _): .subtract
         case .boolean(.intersect, _): .intersect
+        case .sketch: .sketch
+        case .pad: .pad
         }
     }
 
@@ -70,6 +82,8 @@ extension Feature {
         case .extrude: [.height]
         case .transform: Axis.allCases.map { .translate($0) } + Axis.allCases.map { .rotate($0) }
         case .boolean: []
+        case .sketch: [.offset]
+        case .pad: [.height, .heightBelow]
         }
     }
 
@@ -84,7 +98,9 @@ extension Feature {
         switch (kind, field) {
         case (.box(let x, let y, let z), .size(let axis)): Vec3(x, y, z)[axis.rawValue]
         case (.cylinder(let r, _, _), .radius), (.sphere(let r, _), .radius): r
-        case (.cylinder(_, let h, _), .height), (.extrude(_, let h), .height): h
+        case (.cylinder(_, let h, _), .height), (.extrude(_, let h), .height), (.pad(_, let h, _), .height): h
+        case (.pad(_, _, let h2), .heightBelow): h2
+        case (.sketch(let sketch), .offset): sketch.offset
         case (.cylinder(_, _, let n), .segments), (.sphere(_, let n), .segments): Double(n)
         case (.transform(_, let translate, _), .translate(let axis)): translate[axis.rawValue]
         case (.transform(_, _, let rotate), .rotate(let axis)): rotate[axis.rawValue]
@@ -125,8 +141,19 @@ extension Feature {
         case (.extrude(var points, _), .point(let i, let axis)) where points.indices.contains(i) && axis != .z:
             points[i][axis.rawValue] = value
             try setPoints(points)
+        case (.pad(let sketch, _, let h2), .height): try setPad(sketch, value, h2)
+        case (.pad(let sketch, let h, _), .heightBelow): try setPad(sketch, h, value)
+        case (.sketch(var sketch), .offset):
+            sketch.offset = value
+            kind = .sketch(sketch)
         default: throw Refusal("This feature has no \(field.name).")
         }
+    }
+
+    private mutating func setPad(_ sketch: String, _ h: Double, _ h2: Double) throws(Refusal) {
+        if h < 0 || h2 < 0 { throw Refusal("The heights of a pad must not be negative.") }
+        guard h + h2 > 0 else { throw Refusal("One of the two heights must be greater than 0.") }
+        kind = .pad(sketch: sketch, h: h, h2: h2)
     }
 
     mutating func setPoints(_ points: [Vec2]) throws(Refusal) {
@@ -140,11 +167,13 @@ extension Feature {
         case .transform(_, let translate, let rotate):
             kind = .transform(input: inputs[0], translate: translate, rotate: rotate)
         case .boolean(let operation, _): kind = .boolean(operation, inputs: inputs)
+        case .pad(_, let h, let h2): kind = .pad(sketch: inputs[0], h: h, h2: h2)
         default: break
         }
     }
 
     static let segmentRange = 3...1024
+    static let arcSegmentRange = 1...1024
 
     /// Checks bytes, because Swift treats some non-ASCII letters as equal to ASCII ones.
     static func isID(_ s: String) -> Bool {

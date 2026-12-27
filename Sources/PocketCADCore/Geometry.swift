@@ -49,6 +49,11 @@ public func cosDegrees(_ degrees: Double) -> Double {
     }
 }
 
+/// The direction of a vector in radians, counter-clockwise from x.
+func angle(of v: Vec2) -> Double { atan2(v.y, v.x) }
+
+func sineAndCosine(_ radians: Double) -> (sine: Double, cosine: Double) { (sin(radians), cos(radians)) }
+
 func arcCosine(_ x: Double) -> Double { acos(min(1, max(-1, x))) }
 
 /// The power of ten at or below `x`.

@@ -1,4 +1,4 @@
-/// A version 1 pocketcad document. Lengths are millimetres, angles are degrees.
+/// A pocketcad document. Lengths are millimetres, angles are degrees.
 public struct Document: Equatable, Sendable {
     /// Nil when the file has no usable name.
     public var name: String?
@@ -33,6 +33,10 @@ public struct Feature: Equatable, Sendable {
         case extrude(points: [Vec2], h: Double)
         case transform(input: String, translate: Vec3, rotate: Vec3)
         case boolean(BooleanOperation, inputs: [String])
+        /// Makes no solid by itself.
+        case sketch(Sketch)
+        /// Fills a sketch from `h2` below its plane to `h` above it.
+        case pad(sketch: String, h: Double, h2: Double)
     }
 
     public var id: String
@@ -47,11 +51,19 @@ public struct Feature: Equatable, Sendable {
 
     public var inputs: [String] {
         switch kind {
-        case .box, .cylinder, .sphere, .extrude: []
+        case .box, .cylinder, .sphere, .extrude, .sketch: []
         case .transform(let input, _, _): [input]
         case .boolean(_, let inputs): inputs
+        case .pad(let sketch, _, _): [sketch]
         }
     }
+
+    public var sketch: Sketch? {
+        guard case .sketch(let sketch) = kind else { return nil }
+        return sketch
+    }
+
+    public var isSolid: Bool { sketch == nil }
 }
 
 public enum BooleanOperation: String, Sendable {
@@ -68,12 +80,21 @@ extension Document {
     public func serialized() -> String {
         var top = JSONObject()
         top.append("format", .string("pocketcad"))
-        top.append("version", JSON(1))
+        // The lowest version that can hold the document.
+        let needsSketch = self.needsSketch
+        top.append("version", JSON(needsSketch ? 2 : 1))
         if let name { top.append("name", .string(name)) }
+        if needsSketch { top.append("requires", .array([.string("sketch")])) }
         top.append("features", .array(features.map { .object($0.json) }))
         top.append("root", .string(root))
+        // A version 1 file can hold something else called "requires", which means nothing there.
+        let extra = needsSketch ? extra.without(["requires"]) : extra
         for member in extra.members { top.append(member.key, member.value) }
         return JSON.object(top).formatted() + "\n"
+    }
+
+    private var needsSketch: Bool {
+        features.contains { $0.type == .sketch || $0.type == .pad }
     }
 }
 
@@ -109,6 +130,14 @@ extension Feature {
         case .boolean(let operation, let inputs):
             o.append("type", .string(operation.rawValue))
             o.append("inputs", .array(inputs.map { .string($0) }))
+        case .sketch(let sketch):
+            o.append("type", .string("sketch"))
+            sketch.write(to: &o)
+        case .pad(let sketch, let h, let h2):
+            o.append("type", .string("pad"))
+            o.append("sketch", .string(sketch))
+            o.append("h", JSON(h))
+            if h2 != 0 { o.append("h2", JSON(h2)) }
         }
         for member in extra.members { o.append(member.key, member.value) }
         return o

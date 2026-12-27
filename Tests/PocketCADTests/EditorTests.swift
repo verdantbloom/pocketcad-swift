@@ -69,7 +69,7 @@ private func drilled() throws -> Editor {
 
     @Test func everyTypeCanBeAdded() throws {
         var e = Editor()
-        for type in FeatureType.allCases {
+        for type in FeatureType.allCases where type != .sketch && type != .pad {
             e.add(type)
             #expect(e.selectedFeature?.type == type && e.document.root == e.selected)
             build(&e)
@@ -81,7 +81,7 @@ private func drilled() throws -> Editor {
 
     @Test func everyNumberCanBeChanged() throws {
         var e = Editor()
-        for type in FeatureType.allCases {
+        for type in FeatureType.allCases where type != .sketch && type != .pad {
             e.add(type)
             let id = e.selected!
             var fields = e.selectedFeature!.numberFields
@@ -295,7 +295,7 @@ private func drilled() throws -> Editor {
         var one = Editor()
         one.select("box1")
         one.delete("box1")
-        #expect(one.problem(at: "box1") == "\"box1\" cannot be deleted, because no other feature would be left.")
+        #expect(one.problem(at: "box1") == "\"box1\" cannot be deleted, because no other solid would be left.")
         one.add(.transform)
         one.delete("box1")
         #expect(one.refused != nil && one.document.features.count == 2)
@@ -448,7 +448,7 @@ private func drilled() throws -> Editor {
 }
 
 /// Random numbers that are the same in every run.
-private struct Dice: RandomNumberGenerator {
+struct Dice: RandomNumberGenerator {
     var state: UInt64
 
     mutating func next() -> UInt64 {
