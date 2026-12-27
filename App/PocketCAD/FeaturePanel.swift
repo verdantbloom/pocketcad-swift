@@ -34,6 +34,8 @@ extension FeatureType {
         case .extrude: "Extrude"
         case .sketch: "Sketch"
         case .pad: "Pad"
+        case .round: "Round"
+        case .bevel: "Bevel"
         case .transform: "Move / turn"
         case .union: "Union"
         case .subtract: "Subtract"
@@ -49,6 +51,8 @@ extension FeatureType {
         case .extrude: "square.stack.3d.up"
         case .sketch: "pencil.and.outline"
         case .pad: "square.3.layers.3d"
+        case .round: "app"
+        case .bevel: "octagon"
         case .transform: "arrow.up.and.down.and.arrow.left.and.right"
         case .union: "plus.circle"
         case .subtract: "minus.circle"
@@ -213,6 +217,11 @@ private struct FeatureDetail: View {
                     if !feature.inputs.isEmpty { InputRows(store: store, feature: feature, hidesNames: hidesNames) }
                     if let sketch = feature.sketch { SketchActions(store: store, id: id, sketch: sketch) }
                     ForEach(feature.numberFields, id: \.self) { NumberRow(store: store, feature: feature, field: $0) }
+                    if feature.rim != nil {
+                        if let options = store.editor.document.rimOptions(of: id) { RimRows(store: store, id: id, options: options) }
+                    } else if feature.isSolid {
+                        EdgeButtons(store: store, id: id, hidesNames: hidesNames)
+                    }
                     if feature.type == .pad {
                         Button("Other direction", systemImage: "arrow.up.arrow.down") { store.edit { $0.flip(id) } }
                             .frame(minHeight: 44)
@@ -291,6 +300,121 @@ private struct SketchActions: View {
     }
 }
 
+/// Rounds or bevels edges of the selected feature: those that were tapped, or the most usual ones.
+private struct EdgeButtons: View {
+    let store: EditorStore
+    let id: String
+    let hidesNames: Bool
+
+    var body: some View {
+        let targets = store.editor.document.rimTargets(of: id)
+        let tapped = store.editor.pickedWords
+        VStack(alignment: .leading, spacing: 4) {
+            if let tapped {
+                Text(hidesNames ? FeedbackReport.withoutNames(tapped) : tapped)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tapped")
+            }
+            HStack {
+                button(.round, "Round edges", tapped == nil ? targets : [])
+                button(.bevel, "Bevel edges", tapped == nil ? targets : [])
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// With several solids in the feature, a menu asks for one of them.
+    @ViewBuilder private func button(_ type: FeatureType, _ words: String, _ targets: [String]) -> some View {
+        if targets.count > 1 {
+            Menu(words) {
+                ForEach(targets, id: \.self) { target in Button(target) { store.edit { $0.addRim(type, on: target) } } }
+            }
+            .accessibilityIdentifier("\(type.rawValue)-edges")
+        } else {
+            Button(words) { store.edit { $0.addRim(type, on: id) } }.accessibilityIdentifier("\(type.rawValue)-edges")
+        }
+    }
+}
+
+extension Document.EdgeChoice {
+    fileprivate var words: String {
+        switch self {
+        case .all: "All"
+        case .loops: "Whole outlines"
+        case .sides: "Single sides"
+        }
+    }
+}
+
+/// Where a round or bevel is and on which edges. None of these words are names from the document.
+private struct RimRows: View {
+    let store: EditorStore
+    let id: String
+    let options: Document.RimOptions
+
+    var body: some View {
+        HStack {
+            Text("Where").foregroundStyle(.secondary)
+            Spacer()
+            Menu(options.place) {
+                ForEach(options.places, id: \.place) { place in
+                    Button(place.words) { store.edit { $0.setPlace(place.place, of: id) } }
+                }
+            }
+            .accessibilityIdentifier("rim-place")
+        }
+        .frame(minHeight: 44)
+        if options.lost > 0 {
+            Text(options.lost == 1 ? "One chosen edge is gone." : "\(options.lost) chosen edges are gone.").foregroundStyle(.orange)
+            Button("Go on without them") { store.edit { $0.dropLostEdges(of: id) } }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("rim-drop-lost")
+        }
+        if options.sides.count > 1 {
+            HStack {
+                Text("Edges").foregroundStyle(.secondary)
+                Spacer()
+                Menu(options.choice.words) {
+                    ForEach(choices, id: \.self) { choice in
+                        Button(choice.words) { store.edit { $0.setEdgeChoice(choice, of: id) } }
+                    }
+                }
+                .accessibilityIdentifier("rim-choice")
+            }
+            .frame(minHeight: 44)
+        }
+        if options.choice == .sides {
+            rows(options.sides, "rim-side")
+        } else if options.loops.count > 1 {
+            rows(options.loops, "rim-loop")
+        }
+        Text("You can also tap an edge in the 3D view.").font(.callout).foregroundStyle(.secondary)
+    }
+
+    private var choices: [Document.EdgeChoice] {
+        Document.EdgeChoice.allCases.filter { $0 != .loops || options.loops.count > 1 || options.choice == .loops }
+    }
+
+    private func rows(_ edges: [Document.RimOptions.Edge], _ name: String) -> some View {
+        ForEach(edges.indices, id: \.self) { i in
+            let edge = edges[i]
+            Button { store.edit { $0.toggleEdge(edge.names[0], of: id) } } label: {
+                HStack {
+                    Image(systemName: edge.isChosen ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+                    Text(edge.words)
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(edge.isChosen ? .isSelected : [])
+            .accessibilityIdentifier("\(name)-\(i)")
+        }
+    }
+}
+
 /// What a move or a boolean works on.
 private struct InputRows: View {
     let store: EditorStore
@@ -336,12 +460,13 @@ private struct InputRows: View {
         }
     }
 
-    private var hasManyInputs: Bool { feature.type != .transform && feature.type != .pad }
+    private var hasManyInputs: Bool { ![.transform, .pad, .round, .bevel].contains(feature.type) }
 
     private func label(_ i: Int) -> String {
         switch feature.type {
         case .pad: "Fills"
         case .transform: "Moves"
+        case .round, .bevel: "On"
         case .subtract: i == 0 ? "Base" : "Cut away"
         default: "Input \(i + 1)"
         }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, m0, feedback, editing, sketching]
+    branches: [main, m0, feedback, editing, sketching, rims]
   pull_request:
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
   app:
     name: Core and app on macOS
     runs-on: macos-26
-    timeout-minutes: 100
+    timeout-minutes: 130
     defaults:
       run:
         working-directory: app
@@ -151,6 +151,8 @@ jobs:
           -destination "id=$IPAD" -derivedDataPath "$RUNNER_TEMP/build"
           -only-testing:PocketCADUITests/SketchingUITests/testAPlateIsDrawnPaddedChangedAndPocketed
           -only-testing:PocketCADUITests/SketchingUITests/testSketchingSideways
+          -only-testing:PocketCADUITests/RimUITests/testAPlateWithRoundedCornersAndEdges
+          -only-testing:PocketCADUITests/RimUITests/testEdgesAreTappedAndRestored
           -only-testing:PocketCADUITests/FeedbackUITests/testSendsAPictureThatShowsTheSolid
           -only-testing:PocketCADUITests/FeedbackUITests/testNamesInTheListAndInItsErrorsStayHere
           -only-testing:PocketCADUITests/EditingUITests/testAPlateWithAHoleIsSavedAndOpenedAgain

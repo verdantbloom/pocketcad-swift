@@ -1,3 +1,4 @@
+import Feedback
 import Foundation
 import PocketCADKernel
 import Testing
@@ -198,6 +199,38 @@ private func evaluate(_ d: Document) throws -> EvaluatedModel { try d.evaluate(w
         #expect(e.refused?.message == "Segments must be a whole number from 1 to 1024.")
     }
 
+    /// Every message of the shared faulty files, with all names in them made recognisable.
+    @Test func messagesLoseTheirNames() throws {
+        let folder = sharedFixtures.deletingLastPathComponent().appendingPathComponent("cad-v2-rims/invalid")
+        var count = 0
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        where file.pathExtension == "pcad" {
+            var text = try String(contentsOf: file, encoding: .utf8)
+            guard case .object(let o) = try JSON(parsing: Array(text.utf8)), case .array(let features)? = o["features"] else { continue }
+            var ids: [String] = []
+            for case .object(let feature) in features {
+                if let id = feature["id"]?.string { ids.append(id) }
+                guard case .array(let entities)? = feature["entities"] else { continue }
+                for case .object(let entity) in entities { if let id = entity["id"]?.string { ids.append(id) } }
+            }
+            // Names that are also words of the format would break the file.
+            let words: Set = ["box", "cylinder", "extrude", "pad", "round", "bevel", "sketch", "top", "x", "y", "z", "h", "r", "d"]
+            for id in Set(ids).subtracting(words) {
+                text = text.replacingOccurrences(of: "\"\(id)\"", with: "\"secret\(id)\"")
+            }
+            var messages = problems(text).map(\.message)
+            if messages.isEmpty {
+                do { _ = try evaluate(parse(text)) } catch { messages.append(try #require(error as? CADError).message) }
+            }
+            #expect(!messages.isEmpty, "\(file.lastPathComponent)")
+            for message in messages {
+                count += message.contains("secret") ? 1 : 0
+                #expect(!FeedbackReport.withoutNames(message).contains("secret"), "\(message)")
+            }
+        }
+        #expect(count > 10)
+    }
+
     // MARK: Tapping
 
     /// Taps at the places in space, seen as on an iPhone.
@@ -390,12 +423,13 @@ private func evaluate(_ d: Document) throws -> EvaluatedModel { try d.evaluate(w
     }
 
     /// The same steps as `RimUITests`.
-    @Test func theStepsOfTheUITests() throws {
+    @Test(arguments: [Vec2(402, 400), Vec2(402, 300), Vec2(402, 250), Vec2(500, 340), Vec2(760, 1000)])
+    func theStepsOfTheUITests(viewSize: Vec2) throws {
         let start = #"{"id":"box1","type":"box","x":20,"y":20,"z":20}"#
         var h = Hand(Editor(try parse(document(start, root: "box1"))))
         h.canvas.camera.center = .zero
-        h.canvas.camera.scale = (402 - 104) / 80.0
-        h.canvas.camera.viewSize = Vec2(402, 400)
+        h.canvas.camera.scale = (min(viewSize.x, viewSize.y) - 104) / 80.0
+        h.canvas.camera.viewSize = viewSize
         h.e.newSketch(on: .xy)
         h.e.setTool(.rectangle)
         h.tap(0, 0)

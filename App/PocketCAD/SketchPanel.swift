@@ -28,7 +28,7 @@ extension SketchTool {
     /// What to do next, when `count` points are there.
     fileprivate func hint(_ count: Int) -> String {
         switch (self, count) {
-        case (.select, _): "Tap curves and points to choose them. Drag to move them."
+        case (.select, _): "Tap curves and points to choose them, for example a corner to round it. Drag to move them."
         case (.point, _): "Tap where the point goes."
         case (.line, 0): "Tap where the line starts."
         case (.line, _): "Tap the next corner. Tap the last one again to stop."
@@ -97,6 +97,7 @@ private struct SketchStatus: View {
             }
             .font(.callout.monospacedDigit())
             Spacer()
+            ShowAllButton(store: store)
             Button("Finish") { store.edit { $0.closeSketch() } }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("finish")
@@ -177,8 +178,10 @@ private struct ChosenRows: View {
 
     var body: some View {
         let entities = mode.chosen.compactMap(sketch.entity)
-        if let constraint = mode.chosen.first.flatMap(sketch.constraint) {
-            constraintRows(constraint)
+        let constraints = mode.chosen.compactMap(sketch.constraint)
+        if !constraints.isEmpty {
+            // More than one only for the sizes of a bevel.
+            ForEach(constraints, id: \.id) { constraintRows($0) }
         } else if entities.count == 1 {
             entityRows(entities[0])
         } else {
@@ -194,6 +197,13 @@ private struct ChosenRows: View {
             Button("Choose nothing") { store.edit { $0.choose(nil) } }.accessibilityIdentifier("choose-nothing")
         }
         .buttonStyle(.bordered)
+        if store.editor.hasChosenCorner {
+            HStack {
+                Button("Round corner") { store.edit { $0.cutCorner(isRound: true) } }.accessibilityIdentifier("corner-round")
+                Button("Bevel corner") { store.edit { $0.cutCorner(isRound: false) } }.accessibilityIdentifier("corner-bevel")
+            }
+            .buttonStyle(.borderedProminent)
+        }
         if !entities.isEmpty {
             let offers = sketch.offers(for: mode.chosen)
             if offers.isEmpty {

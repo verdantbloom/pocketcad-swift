@@ -3,8 +3,8 @@
 Parametric CAD (FreeCAD-style): Swift for iPhone and iPad. Part of [pocketcad](https://github.com/verdantbloom/pocketcad).
 
 Status: an editor for box, cylinder, sphere, extrude, move and turn, union, subtract and intersect, and for sketches with
-constraints that are padded or cut out as a pocket (format version 2). There is no revolve yet, no sketch on a face, no
-trimming and no fillets.
+constraints that are padded or cut out as a pocket (format version 2). Corners of sketches and edges of solids can be
+rounded and bevelled. There is no revolve yet, no sketch on a face and no trimming.
 
 - Add, change, rename, reorder and delete features. The solid is built again with every digit you type. Outlines are
   edited as a list of points. The format has no way to suppress a feature; *Show as result* shows the part up to an
@@ -15,6 +15,12 @@ trimming and no fillets.
   curves. A magnifying glass shows what is under the finger, points go to the grid and to other points, and coordinates
   can be typed. Every constraint of the format can be added to what is chosen. Curves can be dragged while the
   constraints hold.
+- A corner between two lines of a sketch can be rounded or bevelled: tap the corner or both lines. Its size is a
+  constraint like any other.
+- *Round edges* and *Bevel edges* work on the top and bottom outline of a box, cylinder, extrusion or pad, on the opening
+  and floor of a pocket, and on the foot of a boss, for whole outlines or single sides. Tap an edge in the 3D view or
+  choose it from the list. Edges between a wall and a wall, edges of spheres, and edges that only exist because two solids
+  were combined cannot be rounded, and the app says so.
 - The panel says how many degrees of freedom are left, which constraints repeat others, and which ones cannot hold
   together. Changing a sketch later builds the solid again. A pocket is a pad and a subtraction made in one step.
 - The solver is our own (Levenberg-Marquardt with exact derivatives). A sketch with a constraint that the app does not
@@ -41,8 +47,8 @@ swift run pocketcad eval App/Samples/2-bearing-plate.pcad
 swift run pocketcad export App/Samples/2-bearing-plate.pcad --stl plate.stl
 ```
 
-The shared fixtures are read from `../fixtures/cad`, `../fixtures/cad-v2` and `../fixtures/cad-v2-solve`, which is where
-they are when this repo is checked out inside [pocketcad](https://github.com/verdantbloom/pocketcad). Anywhere else, set
+The shared fixtures are read from `../fixtures/cad` and from `cad-v2`, `cad-v2-solve`, `cad-v2-rims` and `cad-v2-corners`
+beside it, which is where they are when this repo is checked out inside [pocketcad](https://github.com/verdantbloom/pocketcad). Anywhere else, set
 `POCKETCAD_FIXTURES` to the `cad` folder; the others are looked for beside it.
 
 The app needs a Mac with Xcode 26 or newer. Open `App/PocketCAD.xcodeproj` and run the `PocketCAD` scheme. For a real

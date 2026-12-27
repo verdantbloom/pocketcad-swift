@@ -10,11 +10,14 @@ to the shared document format).
 
 Status: M0 is built, and an app that edits every v1 feature, with undo/redo, add/delete/reorder and errors per
 feature from M2. Undo keeps whole documents, which share unchanged features, instead of inverse commands. Not built
-from M1 and M2: picking in the 3D view, the cache for unchanged features, and of document v2 everything but
-`sketch` and `pad`. M3 is built, for fingers: sketches on base planes, the solver, dragging, profiles, pad and pocket.
+from M1 and M2: the cache for unchanged features, and of document v2 everything but `sketch`, `pad`, `round` and
+`bevel`. Picking in the 3D view finds features and the edges that can be rounded. M3 is built, for fingers: sketches on base planes, the solver, dragging, profiles, pad and pocket.
 It differs from the plan below in these points: the shared format decides tolerances and error kinds; the solver does
 not eliminate trivial constraints first; redundancy is tested by leaving out one constraint at a time; snapping knows
-points, level and upright lines, and the grid; the camera does not move when a sketch is opened. README.md
+points, level and upright lines, and the grid; the camera does not move when a sketch is opened. From M4 the corner
+fillet and chamfer of sketches are built, and from M7 the restricted 3D ones, both by the rules of the shared format:
+`round` and `bevel` work on the end outlines of a prism before it is moved or combined. The app finds that prism
+below a boolean by itself. README.md
 says how to run them. The text below is the original plan.
 
 Statements about third-party software carry the status given in RESEARCH.md. Anything marked UNVERIFIED

@@ -22,11 +22,8 @@ struct ContentView: View {
             drawing
                 .overlay { if store.isBusy { ProgressView().controlSize(.large) } }
                 .overlay(alignment: .topTrailing) {
-                    Button("Show all", systemImage: "arrow.up.left.and.arrow.down.right", action: store.showAll)
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .background(.bar, in: .circle)
-                        .padding(8)
+                    // Above a sketch it would cover places to draw, so there it is in the panel.
+                    if store.editor.mode == nil { ShowAllButton(store: store).padding(8) }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let message = store.message {
@@ -73,7 +70,11 @@ struct ContentView: View {
         if store.editor.mode != nil {
             SketchView(store: store, editor: store.editor, usesGrid: usesGrid)
         } else {
-            Viewport(shown: store.shown, isStale: store.editor.buildError != nil, fitRequests: store.fitRequests)
+            Viewport(shown: store.shown, isStale: store.editor.buildError != nil, fitRequests: store.fitRequests) {
+                place, camera, size in
+                let hit = store.editor.solid?.hit(at: place, camera: camera, viewSize: size)
+                store.edit { $0.pick(hit) }
+            }
         }
     }
 
@@ -122,6 +123,22 @@ struct ContentView: View {
                 Button("Export STL", systemImage: "square.and.arrow.up") {}.disabled(true)
             }
         }
+    }
+}
+
+/// Shows the whole part or sketch.
+struct ShowAllButton: View {
+    let store: EditorStore
+
+    var body: some View {
+        Button(action: store.showAll) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .frame(width: 44, height: 44)
+                .background(.bar, in: .circle)
+                .contentShape(.circle)
+        }
+        .accessibilityLabel("Show all")
+        .accessibilityIdentifier("show-all")
     }
 }
 

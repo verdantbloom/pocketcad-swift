@@ -2,17 +2,21 @@ import MetalKit
 import PocketCADCore
 import SwiftUI
 
-/// The 3D view. One finger orbits, two fingers pan and zoom, a double tap fits the part.
+/// The 3D view. One finger orbits, two fingers pan and zoom, a tap chooses a surface or an edge, a double tap
+/// fits the part.
 struct Viewport: UIViewRepresentable {
     let shown: EditorStore.Shown?
     /// Drawn in grey, because the document describes something else that could not be built.
     let isStale: Bool
     /// A change asks for the whole part to be shown.
     let fitRequests: Int
+    /// A tap: where it was, and how the part is seen.
+    let onTap: (_ place: Vec2, _ camera: OrbitCamera, _ viewSize: Vec2) -> Void
 
     func makeUIView(context: Context) -> ViewportView { ViewportView() }
 
     func updateUIView(_ view: ViewportView, context: Context) {
+        view.onTap = onTap
         view.show(shown, isStale: isStale, fitRequests: fitRequests)
     }
 }
@@ -26,6 +30,7 @@ final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
     /// While nobody has moved the view, the part is fitted again when it or the view changes its size.
     private var isFitted = true
     private var fingers: [UITouch] = []
+    var onTap: ((Vec2, OrbitCamera, Vec2) -> Void)?
 
     init() {
         super.init(frame: .zero, device: nil)
@@ -50,11 +55,15 @@ final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
         doubleTap.numberOfTapsRequired = 2
         doubleTap.cancelsTouchesInView = false
         addGestureRecognizer(doubleTap)
+        let singleTap = UITapGestureRecognizer(target: self, action: #selector(tap))
+        singleTap.cancelsTouchesInView = false
+        singleTap.require(toFail: doubleTap)
+        addGestureRecognizer(singleTap)
 
         isAccessibilityElement = true
         accessibilityIdentifier = "viewport"
         accessibilityLabel = "3D view"
-        accessibilityHint = "Drag to turn. Use two fingers to move and zoom. Double tap to show the whole part."
+        accessibilityHint = "Drag to turn. Use two fingers to move and zoom. Tap an edge to round it. Double tap to show the whole part."
         accessibilityTraits = [.image, .allowsDirectInteraction]
     }
 
@@ -99,6 +108,12 @@ final class ViewportView: MTKView, MTKViewDelegate, DrawsItself {
         guard let shown, bounds.width > 0, bounds.height > 0 else { return }
         camera.fit(shown.bounds, viewSize: viewSize)
         setNeedsDisplay()
+    }
+
+    @objc private func tap(_ recognizer: UITapGestureRecognizer) {
+        // A number that is being typed is done with this.
+        window?.endEditing(true)
+        onTap?(point(recognizer.location(in: self)), camera, viewSize)
     }
 
     override func layoutSubviews() {
