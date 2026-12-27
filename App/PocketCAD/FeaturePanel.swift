@@ -60,7 +60,7 @@ extension FeatureType {
 private let warning = Color(red: 1, green: 0.5, blue: 0.45)
 
 /// A problem in plain words, in red.
-private struct ProblemText: View {
+struct ProblemText: View {
     let text: String
     let hidesNames: Bool
 
@@ -109,7 +109,13 @@ private struct StatusRow: View {
             Spacer()
             if store.editor.needsBuild { ProgressView() }
             Menu {
-                ForEach(FeatureType.allCases, id: \.self) { type in
+                Menu("New sketch", systemImage: FeatureType.sketch.image) {
+                    ForEach(SketchPlane.allCases, id: \.self) { plane in
+                        Button("On \(plane.words)") { store.edit { $0.newSketch(on: plane) } }
+                    }
+                }
+                // Pads are made from a sketch that is selected.
+                ForEach(FeatureType.allCases.filter { $0 != .sketch && $0 != .pad }, id: \.self) { type in
                     Button(type.words, systemImage: type.image) { store.edit { $0.add(type) } }
                 }
             } label: {
@@ -205,7 +211,19 @@ private struct FeatureDetail: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     if let problem { ProblemText(text: problem, hidesNames: hidesNames) }
                     if !feature.inputs.isEmpty { InputRows(store: store, feature: feature, hidesNames: hidesNames) }
+                    if let sketch = feature.sketch { SketchActions(store: store, id: id, sketch: sketch) }
                     ForEach(feature.numberFields, id: \.self) { NumberRow(store: store, feature: feature, field: $0) }
+                    if feature.type == .pad {
+                        Button("Other direction", systemImage: "arrow.up.arrow.down") { store.edit { $0.flip(id) } }
+                            .frame(minHeight: 44)
+                    }
+                    // The depth of a pocket is in its pad, but this is where one looks for it.
+                    if let tool = store.editor.document.pocketTool(of: id) {
+                        Text("Cut from the plane of the sketch").font(.headline)
+                        ForEach(tool.numberFields, id: \.self) { NumberRow(store: store, feature: tool, field: $0) }
+                        Button("Other direction", systemImage: "arrow.up.arrow.down") { store.edit { $0.flip(tool.id) } }
+                            .frame(minHeight: 44)
+                    }
                     if let points = feature.points {
                         ForEach(points.indices, id: \.self) { PointRow(store: store, feature: feature, index: $0) }
                     }
@@ -227,7 +245,7 @@ private struct FeatureDetail: View {
             Text(hidesNames ? feature.type.words : id).font(.headline).lineLimit(1).accessibilityIdentifier("selected")
             Spacer(minLength: 4)
             Menu {
-                if store.editor.document.root != id {
+                if feature.isSolid && store.editor.document.root != id {
                     Button("Show as result", systemImage: "eye") { store.edit { $0.setRoot(id) } }
                 }
                 Button("Rename…", systemImage: "pencil") { store.askName(of: id) }
@@ -242,6 +260,34 @@ private struct FeatureDetail: View {
             .accessibilityIdentifier("feature-actions")
         }
         .padding(.horizontal)
+    }
+}
+
+/// What to do with a sketch: draw in it, and make a solid from it.
+private struct SketchActions: View {
+    let store: EditorStore
+    let id: String
+    let sketch: Sketch
+
+    var body: some View {
+        HStack {
+            Button("Edit sketch") { store.edit { $0.openSketch(id) } }.accessibilityIdentifier("edit-sketch")
+            Button("Pad") { store.edit { $0.addPad(of: id) } }.accessibilityIdentifier("pad")
+            Button("Pocket") { store.edit { $0.addPocket(of: id) } }.accessibilityIdentifier("pocket")
+        }
+        .buttonStyle(.borderedProminent)
+        Text("A pad fills the sketch. A pocket cuts it out of the result.").font(.callout).foregroundStyle(.secondary)
+        HStack {
+            Text("Plane").foregroundStyle(.secondary)
+            Spacer()
+            Menu(sketch.plane.words) {
+                ForEach(SketchPlane.allCases, id: \.self) { plane in
+                    Button(plane.words) { store.edit { $0.setPlane(plane, of: id) } }
+                }
+            }
+            .accessibilityIdentifier("plane")
+        }
+        .frame(minHeight: 44)
     }
 }
 
@@ -271,7 +317,7 @@ private struct InputRows: View {
                     .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("input-\(i)")
-                if feature.type != .transform {
+                if hasManyInputs {
                     Button("Remove input", systemImage: "minus.circle") { store.edit { $0.removeInput(i, of: id) } }
                         .labelStyle(.iconOnly)
                         .frame(width: 44, height: 44)
@@ -279,7 +325,7 @@ private struct InputRows: View {
                 }
             }
         }
-        if feature.type != .transform && !free.isEmpty {
+        if hasManyInputs && !free.isEmpty {
             Menu {
                 ForEach(free, id: \.self) { other in
                     Button(other) { store.edit { $0.addInput(other, to: id) } }
@@ -290,8 +336,11 @@ private struct InputRows: View {
         }
     }
 
+    private var hasManyInputs: Bool { feature.type != .transform && feature.type != .pad }
+
     private func label(_ i: Int) -> String {
         switch feature.type {
+        case .pad: "Fills"
         case .transform: "Moves"
         case .subtract: i == 0 ? "Base" : "Cut away"
         default: "Input \(i + 1)"
@@ -299,7 +348,7 @@ private struct InputRows: View {
     }
 }
 
-private struct NumberRow: View {
+struct NumberRow: View {
     let store: EditorStore
     let feature: Feature
     let field: NumberField

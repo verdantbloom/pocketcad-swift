@@ -88,9 +88,13 @@ final class EditorStore {
     /// Every change of the editor goes through here. `change` must not read the store: Swift stops the app when
     /// something is read while it is being changed.
     func edit(_ change: (inout Editor) -> Void) {
-        let before = editor.step
+        let before = editor.step, sketch = editor.mode?.id
         change(&editor)
-        if editor.step == before { return }
+        if editor.step == before {
+            // Which sketch is open is kept as well.
+            if editor.mode?.id != sketch { keepSession(after: .seconds(1)) }
+            return
+        }
         build()
         keepSession(after: .seconds(1))
     }
@@ -260,7 +264,9 @@ final class EditorStore {
 
     nonisolated private static let sessionFile = URL.applicationSupportDirectory.appendingPathComponent("Session.json")
 
-    private var session: Session { Session(document: editor.document, hasChanges: editor.hasChanges, file: bookmark) }
+    private var session: Session {
+        Session(document: editor.document, hasChanges: editor.hasChanges, file: bookmark, sketch: editor.mode?.id)
+    }
 
     private func keepSession(after delay: Duration) {
         let earlier = keeping
@@ -291,7 +297,7 @@ final class EditorStore {
         guard let data = try? Data(contentsOf: EditorStore.sessionFile), let session = Session(parsing: Array(data))
         else { return false }
         let url = session.file.flatMap(FileAccess.url(fromBookmark:))
-        show(Editor(session.document, isSaved: !session.hasChanges), from: url)
+        show(Editor(session.document, isSaved: !session.hasChanges, sketch: session.sketch), from: url)
         if session.hasChanges {
             message = Message(text: "This is your unsaved work from last time.", isError: false)
         } else if let url {

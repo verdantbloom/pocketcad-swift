@@ -135,6 +135,93 @@ private struct Hand {
         #expect(h.volume == 9215.9 && h.e.document.feature("pad2") == nil && h.e.document.feature("sketch2") != nil)
     }
 
+    /// The same steps as `SketchingUITests`, so that a wrong expectation shows up here first.
+    @Test func theStepsOfTheUITests() throws {
+        func plate(_ h: inout Hand) throws {
+            h.canvas.camera.center = .zero
+            h.canvas.camera.scale = 402 * 0.84 / 80
+            h.canvas.camera.viewSize = Vec2(402, 400)
+            h.e.newSketch(on: .xy)
+            h.e.setTool(.rectangle)
+            h.tap(0, 0)
+            h.tap(40, 40)
+            #expect(h.e.mode?.freedom?.count == 2)
+            h.e.setTool(.circle)
+            h.tap(20, 20)
+            h.tap(30, 20)
+            #expect(h.e.mode?.freedom?.count == 5)
+            h.e.setTool(.select)
+            h.tap(10, 0)
+            h.constrain("Distance 40 mm")
+            let width = try #require(h.e.mode?.chosen.first)
+            h.e.enter("50", as: .value, of: width)
+            h.e.choose(nil)
+            h.tap(0, 20)
+            h.constrain("Distance 40 mm")
+            h.e.choose(nil)
+            h.tap(20, 30)
+            h.constrain("Radius 10 mm")
+            #expect(h.e.mode?.freedom?.count == 2)
+            for words in ["Horizontal distance 20 mm", "Vertical distance 20 mm"] {
+                h.e.choose(nil)
+                h.tap(0, 0)
+                h.tap(20, 20)
+                h.constrain(words)
+            }
+            h.e.choose(nil)
+            #expect(h.e.mode?.freedom?.count == 0)
+        }
+        var h = Hand()
+        try plate(&h)
+        h.e.closeSketch()
+        h.e.addPad(of: "sketch1")
+        try h.build()
+        #expect(h.volume == 16863.5)
+        h.e.openSketch("sketch1")
+        let width = try #require(h.e.sketch?.constraints.first { $0.value == 50 })
+        h.e.enter("60", as: .value, of: width.id)
+        h.e.closeSketch()
+        try h.build()
+        #expect(h.volume == 20863.5)
+        h.e.newSketch(on: .xy)
+        h.e.type("10", in: .offset, of: "sketch2", start: 0)
+        h.e.setTool(.rectangle)
+        h.tap(40, 10)
+        h.tap(50, 30)
+        h.e.closeSketch()
+        h.e.addPocket(of: "sketch2")
+        try h.build()
+        #expect(h.volume == 19863.5)
+
+        h = Hand()
+        try plate(&h)
+        h.tap(10, 40)
+        h.constrain("Distance 50 mm")
+        let extra = try #require(h.e.mode?.chosen.first)
+        #expect(h.e.mode?.freedom?.redundant.isEmpty == false)
+        h.e.enter("45", as: .value, of: extra)
+        #expect(h.e.refused?.message.hasPrefix("These constraints cannot all hold together: ") == true)
+        h.e.deleteInSketch()
+        #expect(h.e.mode?.freedom?.redundant == [] && h.e.mode?.freedom?.count == 0)
+
+        h = Hand()
+        h.e.newSketch(on: .xy)
+        h.e.setTool(.line)
+        for (x, y) in [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (30.0, 20.0)] { h.tap(x, y) }
+        #expect(h.e.mode?.fault?.message(names: false) == "the outline is open" && h.e.mode?.pending == [])
+        h.e.setTool(.arc)
+        for (x, y) in [(30.0, 20.0), (0.0, 0.0), (10.0, 20.0)] { h.tap(x, y) }
+        #expect(h.e.mode?.fault == nil && h.e.mode?.freedom?.count == 3)
+        h.e.setTool(.select)
+        h.drag(Vec2(30, 20), Vec2(35, 30))
+        #expect(h.e.mode?.freedom?.count == 3 && h.e.mode?.fault == nil)
+        h.tap(10, 0)
+        let sketch = try #require(h.e.sketch)
+        let length = try #require(sketch.offers(for: h.e.mode?.chosen ?? []).first { $0.type == .distance })
+        h.constrain(sketch.describe(length))
+        #expect(h.e.mode?.freedom?.count == 2)
+    }
+
     /// Undo goes back through every step of drawing, and each state in between can be written and read.
     @Test func undoInTheMiddleOfASketch() throws {
         var h = Hand()

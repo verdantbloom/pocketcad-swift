@@ -8,6 +8,8 @@ struct ContentView: View {
 
     @State private var isShowingLicences = false
     @State private var isKeyboardUp = false
+    /// New points of a sketch go to its grid.
+    @State private var usesGrid = true
     @State private var feedback = FeedbackForm()
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
@@ -17,7 +19,7 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            Viewport(shown: store.shown, isStale: store.editor.buildError != nil, fitRequests: store.fitRequests)
+            drawing
                 .overlay { if store.isBusy { ProgressView().controlSize(.large) } }
                 .overlay(alignment: .topTrailing) {
                     Button("Show all", systemImage: "arrow.up.left.and.arrow.down.right", action: store.showAll)
@@ -67,8 +69,20 @@ struct ContentView: View {
         .feedback(feedback)
     }
 
-    private func panel(showsBoth: Bool) -> some View {
-        FeaturePanel(store: store, showsBoth: showsBoth, hidesNames: feedback.isTakingPicture)
+    @ViewBuilder private var drawing: some View {
+        if store.editor.mode != nil {
+            SketchView(store: store, editor: store.editor, usesGrid: usesGrid)
+        } else {
+            Viewport(shown: store.shown, isStale: store.editor.buildError != nil, fitRequests: store.fitRequests)
+        }
+    }
+
+    @ViewBuilder private func panel(showsBoth: Bool) -> some View {
+        if store.editor.mode != nil {
+            SketchPanel(store: store, usesGrid: $usesGrid)
+        } else {
+            FeaturePanel(store: store, showsBoth: showsBoth, hidesNames: feedback.isTakingPicture)
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
