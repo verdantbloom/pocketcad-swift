@@ -5,7 +5,8 @@ let package = Package(
     name: "pocketcad",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "PocketCAD", targets: ["PocketCADCore", "PocketCADKernel", "Feedback"]),
+        // Not "PocketCAD": Xcode then mixes it up with the app, and the UI tests sometimes do not start.
+        .library(name: "PocketCADLibrary", targets: ["PocketCADCore", "PocketCADKernel", "Feedback"]),
         .library(name: "PocketCADConformance", targets: ["PocketCADConformance"]),
         .executable(name: "pocketcad", targets: ["pocketcad"]),
     ],

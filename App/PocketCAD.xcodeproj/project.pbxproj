@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C0DE00000000000000000101 /* PocketCAD in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000801 /* PocketCAD */; };
+		C0DE00000000000000000101 /* PocketCADLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000801 /* PocketCADLibrary */; };
 		C0DE00000000000000000102 /* Samples in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000204 /* Samples */; };
 		C0DE00000000000000000103 /* THIRD-PARTY.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000205 /* THIRD-PARTY.md */; };
 /* End PBXBuildFile section */
@@ -61,7 +61,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C0DE00000000000000000101 /* PocketCAD in Frameworks */,
+				C0DE00000000000000000101 /* PocketCADLibrary in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -125,7 +125,7 @@
 			);
 			name = PocketCAD;
 			packageProductDependencies = (
-				C0DE00000000000000000801 /* PocketCAD */,
+				C0DE00000000000000000801 /* PocketCADLibrary */,
 			);
 			productName = PocketCAD;
 			productReference = C0DE00000000000000000201 /* PocketCAD.app */;
@@ -428,9 +428,9 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		C0DE00000000000000000801 /* PocketCAD */ = {
+		C0DE00000000000000000801 /* PocketCADLibrary */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = PocketCAD;
+			productName = PocketCADLibrary;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
