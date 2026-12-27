@@ -6,7 +6,8 @@
 
 Track: FreeCAD-style parametric CAD for iPhone and iPad, written in Swift. One of eight pocketcad tracks.
 Companion files: `RESEARCH.md` (findings and sources, with verification status) and `SHARED.md` (requests
-to the shared document format). Status: specification only. Nothing has been built or run.
+to the shared document format). Status: M0 is built, with a first viewer app; README.md
+says how to run them. The text below is the original plan.
 
 Statements about third-party software carry the status given in RESEARCH.md. Anything marked UNVERIFIED
 there is repeated as UNVERIFIED here where the design depends on it.
