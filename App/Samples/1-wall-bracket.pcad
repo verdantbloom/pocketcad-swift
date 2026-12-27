@@ -1,0 +1,15 @@
+{
+  "format": "pocketcad",
+  "version": 1,
+  "name": "Wall bracket",
+  "features": [
+    {"id": "profile", "type": "extrude", "points": [[0, 0], [60, 0], [60, 8], [14, 8], [8, 14], [8, 45], [0, 45]], "h": 40},
+    {"id": "bracket", "type": "transform", "input": "profile", "translate": [-20, 0, 0], "rotate": [90, 0, 90]},
+    {"id": "drill", "type": "cylinder", "r": 4, "h": 20, "segments": 64},
+    {"id": "hole-1", "type": "transform", "input": "drill", "translate": [-10, 42, -5], "rotate": [0, 0, 0]},
+    {"id": "hole-2", "type": "transform", "input": "drill", "translate": [10, 42, -5], "rotate": [0, 0, 0]},
+    {"id": "wall-hole", "type": "transform", "input": "drill", "translate": [0, 15, 30], "rotate": [90, 0, 0]},
+    {"id": "part", "type": "subtract", "inputs": ["bracket", "hole-1", "hole-2", "wall-hole"]}
+  ],
+  "root": "part"
+}

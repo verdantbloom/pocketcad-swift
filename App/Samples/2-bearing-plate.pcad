@@ -1,0 +1,19 @@
+{
+  "format": "pocketcad",
+  "version": 1,
+  "name": "Bearing plate",
+  "features": [
+    {"id": "plate", "type": "box", "x": 80, "y": 50, "z": 6},
+    {"id": "boss-body", "type": "cylinder", "r": 14, "h": 22, "segments": 64},
+    {"id": "body", "type": "union", "inputs": ["plate", "boss-body"]},
+    {"id": "bore-tool", "type": "cylinder", "r": 8, "h": 40, "segments": 64},
+    {"id": "bore", "type": "transform", "input": "bore-tool", "translate": [0, 0, -5], "rotate": [0, 0, 0]},
+    {"id": "bolt", "type": "cylinder", "r": 3, "h": 20, "segments": 48},
+    {"id": "bolt-1", "type": "transform", "input": "bolt", "translate": [-32, -17, -5], "rotate": [0, 0, 0]},
+    {"id": "bolt-2", "type": "transform", "input": "bolt", "translate": [32, -17, -5], "rotate": [0, 0, 0]},
+    {"id": "bolt-3", "type": "transform", "input": "bolt", "translate": [32, 17, -5], "rotate": [0, 0, 0]},
+    {"id": "bolt-4", "type": "transform", "input": "bolt", "translate": [-32, 17, -5], "rotate": [0, 0, 0]},
+    {"id": "part", "type": "subtract", "inputs": ["body", "bore", "bolt-1", "bolt-2", "bolt-3", "bolt-4"]}
+  ],
+  "root": "part"
+}

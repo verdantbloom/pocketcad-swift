@@ -1,0 +1,17 @@
+{
+  "format": "pocketcad",
+  "version": 1,
+  "name": "Rounded cube with cross holes",
+  "features": [
+    {"id": "cube", "type": "box", "x": 40, "y": 40, "z": 40},
+    {"id": "cube-centred", "type": "transform", "input": "cube", "translate": [0, 0, -20], "rotate": [0, 0, 0]},
+    {"id": "ball", "type": "sphere", "r": 26.5, "segments": 96},
+    {"id": "rounded", "type": "intersect", "inputs": ["cube-centred", "ball"]},
+    {"id": "rod", "type": "cylinder", "r": 12, "h": 80, "segments": 64},
+    {"id": "rod-z", "type": "transform", "input": "rod", "translate": [0, 0, -40], "rotate": [0, 0, 0]},
+    {"id": "rod-x", "type": "transform", "input": "rod", "translate": [-40, 0, 0], "rotate": [0, 90, 0]},
+    {"id": "rod-y", "type": "transform", "input": "rod", "translate": [0, 40, 0], "rotate": [90, 0, 0]},
+    {"id": "part", "type": "subtract", "inputs": ["rounded", "rod-x", "rod-y", "rod-z"]}
+  ],
+  "root": "part"
+}
