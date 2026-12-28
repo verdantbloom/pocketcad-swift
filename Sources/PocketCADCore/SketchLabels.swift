@@ -5,6 +5,8 @@ struct LabelLayout {
     struct Option {
         var lines: [(Vec2, Vec2)] = []
         let at: Vec2
+        /// It runs across the sketch.
+        var isInside = false
     }
 
     private struct Box {
@@ -82,7 +84,7 @@ struct LabelLayout {
 
     private func cost(_ text: String, _ option: Option) -> Int {
         let box = Box(text, option.at)
-        var cost = 0
+        var cost = option.isInside ? 4 : 0
         if box.low.x < 0 || box.low.y < 0 || box.high.x > viewSize.x || box.high.y > viewSize.y { cost += 6 }
         cost += 8 * boxes.count { $0.touches(box) }
         cost += 4 * min(2, curves.count { box.touches($0.0, $0.1) })
@@ -110,17 +112,26 @@ struct LabelLayout {
 
     // MARK: Options
 
-    /// A dimension line beside two points, moved out by `across` and further in steps, first on the side away from the
-    /// middle. `a` and `b` are the ends when it is not moved.
+    /// A dimension line beside two points, moved out by `across` and further in steps. All places on the side away from the
+    /// middle come first, because a dimension line inside runs across the sketch. `a` and `b` are the ends when it is not moved.
     func beside(_ a: Vec2, _ b: Vec2, from p: Vec2, _ q: Vec2, across: Vec2) -> [Option] {
         let isOutward = { () -> Bool in
             let w = (a + b) / 2 - middle
             return w.x * across.x + w.y * across.y >= 0
         }()
-        return (0..<7).flatMap { k in
-            [isOutward ? 1.0 : -1, isOutward ? -1.0 : 1].map { side in
+        // A number that is larger than its line goes past the end that is nearer to the middle. At the other end the lines of
+        // longer dimensions begin.
+        var text = (a + b) / 2
+        let size = length(b - a)
+        if size > 0, size < 24 {
+            let isLast = length(b - middle) < length(a - middle)
+            let end = isLast ? b : a
+            text = end + (isLast ? b - a : a - b) / size * 12
+        }
+        return [isOutward ? 1.0 : -1, isOutward ? -1.0 : 1].flatMap { side in
+            (0..<7).map { k in
                 let move = across * (side * (26 + 22 * Double(k)))
-                return Option(lines: [(a + move, b + move), (p, a + move), (q, b + move)], at: (a + b) / 2 + move)
+                return Option(lines: [(a + move, b + move), (p, a + move), (q, b + move)], at: text + move, isInside: side > 0 ? !isOutward : isOutward)
             }
         }
     }

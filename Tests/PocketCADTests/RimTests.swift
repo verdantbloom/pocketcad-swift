@@ -459,6 +459,11 @@ private func evaluate(_ d: Document) throws -> EvaluatedModel { try d.evaluate(w
         #expect(h.e.mode?.chosen.count == 2)
         h.e.cutCorner(isRound: false)
         #expect(h.e.mode?.chosen.count == 2 && h.e.refused == nil && h.e.mode?.freedom?.count == 0)
+        // The sizes of the plate stay outside, although those of the corners are there as well.
+        let labels = h.canvas.picture(h.e).labels
+        let corner = h.canvas.camera.screen(.zero)
+        #expect(try #require(labels.first { $0.text == "30" }).at.x < corner.x)
+        #expect(try #require(labels.first { $0.text == "40" }).at.y < corner.y)
         h.e.closeSketch()
 
         func expect(_ volume: Double, line: Int = #line) throws {

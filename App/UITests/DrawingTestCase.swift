@@ -81,7 +81,13 @@ class DrawingTestCase: XCTestCase {
     func select(_ feature: String) {
         let back = app.buttons["Features"]
         if back.exists { back.tap() }
-        tap("feature-\(feature)")
+        // The list only makes the rows that are on screen, and on an iPhone it fits only a few.
+        let row = element("feature-\(feature)")
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 60))
+        for _ in 0..<6 where !(row.exists && row.isHittable) { list.swipeUp(velocity: .slow) }
+        for _ in 0..<12 where !(row.exists && row.isHittable) { list.swipeDown(velocity: .slow) }
+        row.tap()
         waitFor("selected", toSay: feature)
     }
 }
